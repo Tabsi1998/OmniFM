@@ -3,6 +3,6 @@
 fastapi==0.165.0
 uvicorn==0.54.0
 python-dotenv==1.2.4
-pymongo==4.20.1
+pymongo==4.20.2
 requests==2.34.2
 pytest==9.2.0
