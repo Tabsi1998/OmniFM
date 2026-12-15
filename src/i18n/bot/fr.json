@@ -909,6 +909,7 @@
   "You get this message because you chose “Tell me when it is done”. With /mydata you see and delete what is kept for it.": "Tu reçois ce message parce que tu as choisi « Préviens-moi quand c'est fait ». Avec /mydata, tu vois et supprimes ce qui est gardé pour cela.",
   "You have an egg for this song already. The next one comes with another song.": "Tu as déjà un œuf pour cette chanson. Le prochain viendra avec une autre chanson.",
   "You have not found an egg yet.": "Tu n'as encore trouvé aucun œuf.",
+  "You have tried {max} suggestions in the last 24 hours already. The next one can go in {time}.": "Tu as déjà essayé {max} propositions ces dernières 24 heures. La prochaine pourra partir {time}.",
   "You have {max} suggestions waiting already. Once one is decided, the next one can go in.": "Tu as déjà {max} propositions en attente. Dès que l'une est décidée, la suivante peut partir.",
   "You must be in a voice channel or use `/stop bot:<number>` / `/stop all:true`.": "Tu dois être dans un salon vocal ou utiliser `/stop bot:<numéro>` / `/stop all:true`.",
   "You need the `Manage Server` permission for `/event`.": "Il te faut la permission `Gérer le serveur` pour `/event`.",

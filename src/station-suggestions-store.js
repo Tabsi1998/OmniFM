@@ -40,6 +40,15 @@ async function ensureIndexes(suggestions) {
 }
 
 const cleanId = (value) => (/^\d{17,22}$/.test(String(value || "")) ? String(value) : "");
+const countPending = (suggestions, userId) => suggestions.countDocuments({ "submitter.userId": userId, status: "pending" });
+
+/** Whether the person already has the most pending suggestions (#636): asked before the stream test. */
+export async function hasTooManyPendingSuggestions(userId) {
+  const suggestions = collection();
+  const id = cleanId(userId);
+  if (!suggestions || !id) return false;
+  return await countPending(suggestions, id) >= MAX_PENDING_PER_PERSON;
+}
 
 /**
  * Takes a suggestion into the queue, or says why not: "unavailable", the
@@ -61,7 +70,7 @@ export async function createStationSuggestion(input, submitter = {}, { now = Dat
   const earlier = await suggestions.findOne({ urlKey: suggestion.urlKey, status: { $in: ["pending", "accepted"] } }, { projection: { status: 1 } });
   if (earlier) return { error: "already-suggested", status: earlier.status };
   const userId = cleanId(submitter.userId);
-  if (userId && await suggestions.countDocuments({ "submitter.userId": userId, status: "pending" }) >= MAX_PENDING_PER_PERSON) {
+  if (userId && await countPending(suggestions, userId) >= MAX_PENDING_PER_PERSON) {
     return { error: "too-many" };
   }
   const doc = {

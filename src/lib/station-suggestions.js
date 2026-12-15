@@ -6,6 +6,7 @@
 
 export const SUGGESTION_STATUSES = Object.freeze(["pending", "accepted", "rejected"]);
 export const MAX_PENDING_PER_PERSON = 3;
+export const MAX_ATTEMPTS_PER_DAY = 5;
 const DAY_MS = 86_400_000;
 
 /**
@@ -60,4 +61,37 @@ export function suggestionHealth(checks = [], now = Date.now()) {
   });
   const ok = recent.filter((check) => check.ok === true).length;
   return { checks: recent.length, ok, share: recent.length ? Math.round((ok / recent.length) * 100) : null };
+}
+
+/**
+ * How often a person may send the form (#636): every attempt counts, also
+ * one whose stream did not answer, because each one starts a stream test.
+ * Kept in memory only (the commander answers the form), so a restart forgets.
+ */
+export function createAttemptLimiter({ max = MAX_ATTEMPTS_PER_DAY, windowMs = DAY_MS } = {}) {
+  const attempts = new Map();
+  const sweep = (now) => {
+    for (const [key, times] of attempts) {
+      if (!times.some((at) => now - at < windowMs)) attempts.delete(key);
+    }
+  };
+  return {
+    /** Counts one attempt; { ok: false, retryAt } once the person used all of the window. */
+    take(userId, now = Date.now()) {
+      const key = String(userId || "");
+      if (!key) return { ok: true };
+      if (attempts.size > 1000) sweep(now);
+      const recent = (attempts.get(key) || []).filter((at) => now - at < windowMs);
+      if (recent.length >= max) {
+        attempts.set(key, recent);
+        return { ok: false, retryAt: recent[0] + windowMs };
+      }
+      recent.push(now);
+      attempts.set(key, recent);
+      return { ok: true };
+    },
+    get size() {
+      return attempts.size;
+    },
+  };
 }
