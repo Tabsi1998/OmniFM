@@ -8,6 +8,16 @@ steht in `scripts/release.mjs`.
 
 ## Unveröffentlicht
 
+### Neu
+
+- **Stimm-Belohnung:** Eine neue Stimme auf top.gg oder discordbotlist.com
+  bringt Pro-Tage als Guthaben (`OMNIFM_VOTE_REWARD_DAYS`, Standard aus).
+  Eingelöst wird es als Pro-Lizenz auf einem Server, höchstens
+  `OMNIFM_VOTE_REWARD_MAX_DAYS` Tage im Voraus; bezahlte Lizenzen bleiben
+  unberührt. Jede Stimme zählt einmal, auch wenn Webhook und Abgleich sie
+  beide sehen. Vorlagen für die Verzeichnis-Einträge in
+  `docs/bot-directories.md`. (#639)
+
 ### Behoben
 
 - **DNS-Zeitgrenze für ausgehende Abrufe:** Eine hängende Namensauflösung

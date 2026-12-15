@@ -5,6 +5,7 @@
 // Discord account; everything is found by its ID:
 //   saved songs (/saved)                  -> deleted
 //   votes on top.gg and discordbotlist    -> deleted (the totals stay)
+//   the vote reward balance (#639)        -> deleted; a server keeps the days already redeemed
 //   dashboard logins                      -> deleted, so signed out everywhere
 //   owner console logins                  -> deleted (the access in the settings stays)
 //   running polls the person started      -> the poll runs on, the person is forgotten
@@ -25,6 +26,7 @@ import { rememberPersonalDataErasure } from "./personal-data-erasures.js";
 import { clearSavedSongs, listSavedSongs } from "../saved-songs-store.js";
 import { forgetVoteEventsOfUser, listVoteEventsOfUser } from "../vote-events-store.js";
 import { forgetDiscordBotListVoter } from "../discordbotlist-store.js";
+import { forgetVoteRewardsOfUser, getVoteRewardsOfUser } from "../vote-rewards-store.js";
 import { deleteDashboardSessionsOfUser, listDashboardSessionsOfUser } from "../dashboard-store.js";
 import { deleteOwnerSessionsOfUser } from "./owner-access.js";
 import { forgetStationPollCreator, listStationPollsOfCreator } from "../station-polls-store.js";
@@ -91,9 +93,10 @@ export async function collectPersonalData(userId, { now = new Date() } = {}) {
   const id = cleanUserId(userId);
   if (!id) return { ok: false, error: "invalid_user" };
   if (!personalDataAvailable()) return { ok: false, error: "db_unavailable" };
-  const [savedSongs, votes, logins, ownerLogins, polls, changes, suggestions, reports, easterEggs, hours, linked, supportRoles, radioDms] = await Promise.all([
+  const [savedSongs, votes, voteRewards, logins, ownerLogins, polls, changes, suggestions, reports, easterEggs, hours, linked, supportRoles, radioDms] = await Promise.all([
     listSavedSongs(id),
     listVoteEventsOfUser(id),
+    getVoteRewardsOfUser(id),
     listDashboardSessionsOfUser(id),
     getDb().collection("owner_sessions").countDocuments({ discordId: id }),
     listStationPollsOfCreator(id),
@@ -119,6 +122,8 @@ export async function collectPersonalData(userId, { now = new Date() } = {}) {
         avatarUrl: vote.avatarUrl,
         source: vote.source,
       })),
+      // The vote reward (#639): the Pro days not yet redeemed, and when a vote last brought days.
+      voteRewards,
       dashboardLogins: logins.map((session) => ({
         user: session.user,
         servers: session.guilds,
@@ -185,7 +190,7 @@ export async function collectPersonalData(userId, { now = new Date() } = {}) {
 export function countPersonalData(data = {}) {
   return {
     savedSongs: data.savedSongs?.length || 0,
-    votes: data.votes?.length || 0,
+    votes: (data.votes?.length || 0) + (data.voteRewards ? 1 : 0),
     dashboardLogins: data.dashboardLogins?.length || 0,
     ownerConsoleLogins: Number(data.ownerConsoleLogins) || 0,
     pollsStarted: data.pollsStarted?.length || 0,
@@ -220,7 +225,7 @@ async function eraseOnce(id) {
   forgetDiscordBotListVoter(id);
   return {
     savedSongs: saved.deleted || 0,
-    votes: await forgetVoteEventsOfUser(id),
+    votes: (await forgetVoteEventsOfUser(id)) + (await forgetVoteRewardsOfUser(id)),
     dashboardLogins: await deleteDashboardSessionsOfUser(id),
     ownerConsoleLogins: await deleteOwnerSessionsOfUser(id),
     pollsStarted: await forgetStationPollCreator(id),

@@ -3,6 +3,7 @@ import { getDb, isConnected } from "./lib/db.js";
 import { log } from "./lib/logging.js";
 import { resolveRuntimeDataPath } from "./lib/runtime-data-path.js";
 import { erasedBefore } from "./lib/personal-data-erasures.js";
+import { queueVoteRewards } from "./vote-rewards-store.js";
 
 const STATE_FILE = resolveRuntimeDataPath("vote-events.json");
 const MAX_STORED_VOTE_EVENTS = 1000;
@@ -312,6 +313,8 @@ function recordVoteEvent(rawVote) {
   const merged = mergeVoteIntoState(state, rawVote);
   const saved = saveRawState(state, merged.vote ? [merged.vote] : []);
   const providerState = merged.vote ? saved.providers?.[merged.vote.provider] || emptyProviderState() : emptyProviderState();
+  // The reward decides on its own whether this vote was already rewarded (#639).
+  if (merged.vote) queueVoteRewards([merged.vote]);
   return {
     ok: Boolean(merged.vote),
     added: merged.added,
@@ -334,6 +337,7 @@ function mergeVoteEvents(rawVotes, hints = {}) {
   }
 
   const saved = saveRawState(state, merged);
+  queueVoteRewards(merged);
   return {
     added,
     totalVotes: saved.totalVotes,

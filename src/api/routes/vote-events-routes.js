@@ -1,3 +1,5 @@
+import { voteRewardSettings } from "../../vote-rewards-store.js";
+
 export function createVoteEventsRoutesHandler(deps) {
   const {
     getDashboardRequestTranslator,
@@ -10,11 +12,15 @@ export function createVoteEventsRoutesHandler(deps) {
 
   function buildRewardReadiness(voteState) {
     const providers = voteState?.providers || {};
+    const rewards = voteRewardSettings();
     return {
       unifiedStore: true,
       idempotentEvents: true,
-      rewardEngineImplemented: false,
+      rewardEngineImplemented: true,
       rewardEngineReady: true,
+      // #639: Pro days per vote (0 = off) and the most a balance or a server's vote license reaches.
+      rewardDaysPerVote: rewards.days,
+      rewardMaxDays: rewards.maxDays,
       supportedVoteProviders: Object.keys(providers).filter((provider) => providers[provider]),
       unsupportedVoteProviders: ["botsgg"],
       note: "discord.bots.gg is excluded from unified vote rewards because its documented public API does not expose vote webhooks or vote history endpoints.",
