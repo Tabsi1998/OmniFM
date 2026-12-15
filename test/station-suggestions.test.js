@@ -12,7 +12,8 @@ process.env.OMNIFM_RUNTIME_DATA_DIR = scratchDir;
 process.env.LOGS_DIR = path.join(scratchDir, "logs");
 const hasMongoConfig = Boolean(String(process.env.MONGO_URL || "").trim());
 
-const { MAX_PENDING_PER_PERSON, readSuggestionInput, streamUrlKey, suggestionHealth } = await import("../src/lib/station-suggestions.js");
+const { MAX_ATTEMPTS_PER_DAY, MAX_PENDING_PER_PERSON, createAttemptLimiter, readSuggestionInput, streamUrlKey, suggestionHealth } = await import("../src/lib/station-suggestions.js");
+const { checkDiscordLimits } = await import("../src/discord/ui/index.js");
 const { buildSuggestionAnswer, checkFromProbe } = await import("../src/services/station-suggestions.js");
 const { SUGGESTION_FORM_ID } = await import("../src/bot/forms.js");
 const { BotRuntime } = await import("../src/bot/runtime.js");
@@ -168,6 +169,55 @@ test("the form opens, and a link without a stream saves nothing", async () => {
   assert.match(answer(silent), /HTTP 404/);
 });
 
+test("attempts per person: five in 24 hours, then the time of the next one", () => {
+  const limiter = createAttemptLimiter({ max: 2, windowMs: 1000 });
+  assert.deepEqual(limiter.take("a", 0), { ok: true });
+  assert.deepEqual(limiter.take("a", 400), { ok: true });
+  assert.deepEqual(limiter.take("a", 500), { ok: false, retryAt: 1000 });
+  assert.deepEqual(limiter.take("b", 500), { ok: true }, "per person");
+  assert.deepEqual(limiter.take("a", 1000), { ok: true }, "the first one left the window");
+  assert.deepEqual(limiter.take("", 1000), { ok: true }, "without a person nothing is counted");
+  assert.equal(MAX_ATTEMPTS_PER_DAY, 5);
+
+  // Many people over a long time: the old ones are swept out.
+  const sweeping = createAttemptLimiter({ max: 1, windowMs: 10 });
+  for (let index = 0; index <= 1000; index += 1) sweeping.take(`p${index}`, 0);
+  sweeping.take("late", 100);
+  assert.equal(sweeping.size, 1);
+});
+
+test("the sixth attempt in 24 hours starts no stream test (#636)", async () => {
+  const runtime = commander();
+  const person = snowflake();
+  const attempts = createAttemptLimiter();
+  const start = Date.UTC(2026, 11, 15, 12);
+  let tests = 0;
+  const dead = async () => { tests += 1; return { ok: false, message: "HTTP 404" }; };
+  for (let index = 0; index < MAX_ATTEMPTS_PER_DAY; index += 1) {
+    const attempt = submission({ name: `Radio ${index}`, url: streamUrl() }, person);
+    // eslint-disable-next-line no-await-in-loop -- one after the other, like a person
+    await runtime.handleSuggestionFormSubmit(attempt, { testStream: dead, attempts, now: start + index * 60_000 });
+    assert.match(answer(attempt), /Kein Stream gefunden/);
+  }
+  assert.equal(tests, MAX_ATTEMPTS_PER_DAY);
+
+  const sixth = submission({ name: "Radio".repeat(12), url: streamUrl() }, person);
+  await runtime.handleSuggestionFormSubmit(sixth, { testStream: dead, attempts, now: start + 3_600_000 });
+  assert.equal(tests, MAX_ATTEMPTS_PER_DAY, "no request went out");
+  const payload = sixth.calls.at(-1)[1];
+  assert.deepEqual(checkDiscordLimits(payload).problems, []);
+  assert.match(allText(payload), /schon 5 Vorschläge versucht/);
+  assert.match(allText(payload), new RegExp(`<t:${(start + 86_400_000) / 1000}:R>`), "names when the first attempt leaves the window");
+
+  const someoneElse = submission({ name: "Radio", url: streamUrl() });
+  await runtime.handleSuggestionFormSubmit(someoneElse, { testStream: dead, attempts, now: start + 3_600_000 });
+  assert.equal(tests, MAX_ATTEMPTS_PER_DAY + 1, "another person is not held back");
+
+  const nextDay = submission({ name: "Radio", url: streamUrl() }, person);
+  await runtime.handleSuggestionFormSubmit(nextDay, { testStream: dead, attempts, now: start + 86_400_000 });
+  assert.equal(tests, MAX_ATTEMPTS_PER_DAY + 2, "a day later it works again");
+});
+
 test("a live stream goes into the queue; the same stream again and a fourth one per person do not", { skip: !hasMongoConfig }, async () => {
   const db = await mongo();
   const runtime = commander();
@@ -200,7 +250,9 @@ test("a live stream goes into the queue; the same stream again and a fourth one 
     created.push(...(await db.collection("station_suggestions").find({ "submitter.userId": person }).toArray()).map((doc) => doc._id));
   }
   const tooMany = submission({ name: "Radio zu viel", url: streamUrl() }, person);
-  await runtime.handleSuggestionFormSubmit(tooMany, { testStream: live });
+  let tested = false;
+  await runtime.handleSuggestionFormSubmit(tooMany, { testStream: async () => { tested = true; return live(); } });
+  assert.equal(tested, false, "the pending limit is asked before the stream test (#636)");
   assert.match(answer(tooMany), new RegExp(`schon ${MAX_PENDING_PER_PERSON} Vorschläge`));
   assert.equal(await db.collection("station_suggestions").countDocuments({ "submitter.userId": person }), MAX_PENDING_PER_PERSON);
 });

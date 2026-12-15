@@ -7,11 +7,17 @@ import { MessageFlags } from "discord.js";
 import { log } from "../../lib/logging.js";
 import { testStationStream } from "../../lib/owner-stations.js";
 import { loadStations } from "../../stations-store.js";
-import { createStationSuggestion, recordSuggestionCheck } from "../../station-suggestions-store.js";
-import { MAX_PENDING_PER_PERSON } from "../../lib/station-suggestions.js";
+import { createStationSuggestion, hasTooManyPendingSuggestions, recordSuggestionCheck } from "../../station-suggestions-store.js";
+import { MAX_ATTEMPTS_PER_DAY, MAX_PENDING_PER_PERSON, createAttemptLimiter } from "../../lib/station-suggestions.js";
 import { checkFromProbe } from "../../services/station-suggestions.js";
 import { buildNoticePayload } from "../commands/command-helpers.js";
 import { buildSuggestionFormModal, readSuggestionForm } from "../forms.js";
+
+// One limiter per process: only the commander answers the form (#636).
+export const suggestionAttempts = createAttemptLimiter();
+
+const tooManyPending = (t) => t("Du hast schon {max} Vorschläge in der Prüfung. Sobald einer entschieden ist, geht der nächste.",
+  "You have {max} suggestions waiting already. Once one is decided, the next one can go in.", { max: MAX_PENDING_PER_PERSON });
 
 export const suggestionMethods = {
   async openSuggestionForm(interaction) {
@@ -19,12 +25,27 @@ export const suggestionMethods = {
     await interaction.showModal(buildSuggestionFormModal({ t }));
   },
 
-  async handleSuggestionFormSubmit(interaction, { testStream = testStationStream } = {}) {
+  async handleSuggestionFormSubmit(interaction, { testStream = testStationStream, attempts = suggestionAttempts, now = Date.now() } = {}) {
     const { t, language } = this.createInteractionTranslator(interaction);
     const warn = (title, description) => this.respondInteraction(interaction, buildNoticePayload({ t, language, tone: "warning", title, description }));
     const form = readSuggestionForm(interaction.fields);
     // Testing the stream takes a few seconds: acknowledge first.
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    // The limits before the stream test: a refused attempt sends no request (#636).
+    const attempt = attempts.take(interaction.user?.id, now);
+    if (!attempt.ok) {
+      await warn(t("Nicht eingereicht", "Not sent"), t(
+        "Du hast in den letzten 24 Stunden schon {max} Vorschläge versucht. Der nächste geht {time}.",
+        "You have tried {max} suggestions in the last 24 hours already. The next one can go in {time}.",
+        { max: MAX_ATTEMPTS_PER_DAY, time: `<t:${Math.ceil(attempt.retryAt / 1000)}:R>` }
+      ));
+      return true;
+    }
+    if (await hasTooManyPendingSuggestions(interaction.user?.id).catch(() => false)) {
+      await warn(t("Nicht eingereicht", "Not sent"), tooManyPending(t));
+      return true;
+    }
 
     const test = await testStream(form.url).catch((error) => ({ ok: false, message: error?.message || "test_failed" }));
     if (!test?.ok) {
@@ -52,8 +73,7 @@ export const suggestionMethods = {
         "already-suggested": result.status === "accepted"
           ? t("Diesen Sender hat schon jemand vorgeschlagen, und er ist schon angenommen.", "Someone suggested this station already, and it was accepted.")
           : t("Diesen Sender hat schon jemand vorgeschlagen; er wartet auf die Prüfung.", "Someone suggested this station already; it is waiting to be checked."),
-        "too-many": t("Du hast schon {max} Vorschläge in der Prüfung. Sobald einer entschieden ist, geht der nächste.",
-          "You have {max} suggestions waiting already. Once one is decided, the next one can go in.", { max: MAX_PENDING_PER_PERSON }),
+        "too-many": tooManyPending(t),
         unavailable: t("Vorschläge gehen gerade nicht. Bitte später noch einmal.", "Suggestions do not work right now. Please try again later."),
       };
       await warn(t("Nicht eingereicht", "Not sent"), messages[result.error] || messages.unavailable);

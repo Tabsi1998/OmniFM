@@ -909,6 +909,7 @@
   "You get this message because you chose “Tell me when it is done”. With /mydata you see and delete what is kept for it.": "Bu mesajı “Bitince bana haber ver”i seçtiğin için alıyorsun. /mydata ile bunun için saklananları görüp silebilirsin.",
   "You have an egg for this song already. The next one comes with another song.": "Bu şarkı için zaten bir yumurtan var. Sonraki başka bir şarkıyla gelir.",
   "You have not found an egg yet.": "Henüz hiç yumurta bulmadın.",
+  "You have tried {max} suggestions in the last 24 hours already. The next one can go in {time}.": "Son 24 saatte zaten {max} öneri denedin. Bir sonraki {time} gönderilebilir.",
   "You have {max} suggestions waiting already. Once one is decided, the next one can go in.": "Zaten bekleyen {max} önerin var. Biri karara bağlanınca bir sonrakini gönderebilirsin.",
   "You must be in a voice channel or use `/stop bot:<number>` / `/stop all:true`.": "Bir ses kanalında olmalı ya da `/stop bot:<numara>` / `/stop all:true` kullanmalısın.",
   "You need the `Manage Server` permission for `/event`.": "`/event` için `Sunucuyu Yönet` iznine ihtiyacın var.",

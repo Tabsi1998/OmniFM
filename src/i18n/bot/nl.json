@@ -909,6 +909,7 @@
   "You get this message because you chose “Tell me when it is done”. With /mydata you see and delete what is kept for it.": "Je krijgt dit bericht omdat je “Laat het me weten als het klaar is” koos. Met /mydata zie en verwijder je wat daarvoor wordt bewaard.",
   "You have an egg for this song already. The next one comes with another song.": "Je hebt al een ei voor dit nummer. Het volgende komt bij een ander nummer.",
   "You have not found an egg yet.": "Je hebt nog geen ei gevonden.",
+  "You have tried {max} suggestions in the last 24 hours already. The next one can go in {time}.": "Je hebt de afgelopen 24 uur al {max} voorstellen geprobeerd. Het volgende kan {time}.",
   "You have {max} suggestions waiting already. Once one is decided, the next one can go in.": "Je hebt al {max} voorstellen in behandeling. Zodra er een besloten is, kan de volgende.",
   "You must be in a voice channel or use `/stop bot:<number>` / `/stop all:true`.": "Je moet in een spraakkanaal zitten of `/stop bot:<nummer>` / `/stop all:true` gebruiken.",
   "You need the `Manage Server` permission for `/event`.": "Je hebt het recht `Server beheren` nodig voor `/event`.",
