@@ -8,6 +8,15 @@ steht in `scripts/release.mjs`.
 
 ## Unveröffentlicht
 
+### Neu
+
+- **Wöchentlicher Nutzungsbericht für den Owner:** `GET /api/owner/usage-report`
+  fasst die letzte abgeschlossene Kalenderwoche zusammen: Server neu, entfernt
+  und aktiv, Hörstunden und Sitzungen gegen die Vorwoche, die fünf
+  beliebtesten Sender des Katalogs und die Premium-Nutzung je Plan.
+  `?format=text` liefert denselben Bericht als fertigen Text. Nur Summen,
+  keine Server- oder Nutzernamen; es wird nichts Neues gespeichert. (#638)
+
 ### Behoben
 
 - **DNS-Zeitgrenze für ausgehende Abrufe:** Eine hängende Namensauflösung

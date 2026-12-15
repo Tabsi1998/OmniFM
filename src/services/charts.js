@@ -53,9 +53,10 @@ async function weekRows(db, week) {
 /**
  * Listening time of people per station in a week, over every server. A
  * session counts with the part of it that falls into the week; its start and
- * end are read as dates whether they are stored as text or as dates.
+ * end are read as dates whether they are stored as text or as dates. The
+ * owner's usage report (#638) asks with `minServers` 1.
  */
-async function stationRows(db, week) {
+export async function stationRows(db, week, { minServers = CHART_MIN_SERVERS } = {}) {
   const start = new Date(week.start);
   const end = new Date(week.end);
   return db.collection("listening_sessions").aggregate([
@@ -85,14 +86,14 @@ async function stationRows(db, week) {
     },
     { $group: { _id: "$stationKey", listeningMs: { $sum: "$weekMs" }, guilds: { $addToSet: "$guildId" } } },
     { $project: { _id: 0, stationKey: "$_id", listeningMs: 1, servers: { $size: "$guilds" } } },
-    { $match: { servers: { $gte: CHART_MIN_SERVERS } } },
+    { $match: { servers: { $gte: minServers } } },
     { $sort: { listeningMs: -1 } },
     { $limit: STATION_CHART_SIZE * 3 },
   ], { allowDiskUse: true }).toArray();
 }
 
 /** The public catalogue (no server's own stream, no hidden plan): key -> station. */
-function publicCatalog() {
+export function publicCatalog() {
   return Object.fromEntries(getPublicStationEntries(publicStationMap(loadStations()?.stations)));
 }
 
