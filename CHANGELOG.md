@@ -8,6 +8,14 @@ steht in `scripts/release.mjs`.
 
 ## Unveröffentlicht
 
+### Verbessert
+
+- **Willkommensnachricht nach dem Einladen:** Sie nennt jetzt die wichtigsten
+  Befehle (`/play`, `/stop`, `/setup`, `/help`) und kommt nur einmal je
+  Server. Wird OmniFM innerhalb der 30 Tage wieder eingeladen, bleibt sie
+  aus. Abschalten für alle Server weiter mit `ONBOARDING_MESSAGE_ENABLED=0`.
+  (#637)
+
 ### Behoben
 
 - **DNS-Zeitgrenze für ausgehende Abrufe:** Eine hängende Namensauflösung

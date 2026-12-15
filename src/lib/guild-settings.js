@@ -55,6 +55,14 @@ function normalizeGuildSettings(rawSettings = {}) {
     delete normalized.weeklyDigestLastSent;
   }
 
+  // When the welcome was posted: a re-invite does not post it again (#637).
+  const welcomeSentAt = normalizeIsoDateString(input.welcomeSentAt);
+  if (welcomeSentAt) {
+    normalized.welcomeSentAt = welcomeSentAt;
+  } else {
+    delete normalized.welcomeSentAt;
+  }
+
   const favoriteStations = normalizeFavoriteStations(input.favoriteStations);
   if (favoriteStations.length) {
     normalized.favoriteStations = favoriteStations;
