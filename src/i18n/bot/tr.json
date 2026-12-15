@@ -787,6 +787,7 @@
   "This stream is not sending readable track data right now.": "Bu yayın şu anda okunabilir parça bilgisi göndermiyor.",
   "This view has expired. Open it again with the command.": "Bu görünümün süresi doldu. Komutla yeniden aç.",
   "Three steps and your radio runs, no commands needed:": "Üç adımda radyon çalışır, komut gerekmez:",
+  "Main commands: {commands}": "Temel komutlar: {commands}",
   "Time": "Zaman",
   "Time is invalid.": "Saat geçersiz.",
   "Time is missing.": "Saat eksik.",

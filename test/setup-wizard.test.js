@@ -75,6 +75,7 @@ test("the welcome is a public Components V2 message with the setup button", () =
   assert.match(body, /Danke für die Einladung/);
   assert.match(body, /① Sprachkanal wählen\n② Sender wählen\n③ Kanal fürs Now-Playing-Panel wählen/);
   assert.match(body, /Server verwalten/);
+  assert.match(body, /Wichtigste Befehle: `\/play` · `\/stop` · `\/setup` · `\/help`/);
   const ids = buttons(payload).map((button) => button.custom_id || button.url);
   assert.deepEqual(ids, [wizard.SETUP_COMPONENT_ID_OPEN, wizard.SETUP_COMPONENT_ID_HELP, "https://omnifm.xyz/?page=dashboard", "https://omnifm.xyz/start?lang=de", "https://discord.gg/x"]);
   assert.equal(buttons(payload)[3].label, "Anleitung");
@@ -324,6 +325,55 @@ test("the welcome goes to the system channel or a bot/team channel, never to #ge
   const system = channel("3", "willkommen", ChannelType.GuildText, 9, sendable);
   assert.equal(await runtime.resolveOnboardingChannel({ systemChannel: system, channels: { cache: new Map() } }), system);
   assert.equal(scoreOnboardingChannel({ name: "allgemein" }), 0);
+});
+
+test("the welcome comes once per server: a re-invite within the 30 days does not post it again (#637)", async () => {
+  const { runtime } = buildWorld();
+  const sent = [];
+  const marked = [];
+  let stored = {};
+  const system = channel("3", "willkommen", ChannelType.GuildText, 9, () => perms());
+  system.send = async (payload) => { sent.push(payload); };
+  const joined = { id: GUILD_ID, name: "Club", systemChannel: system, channels: { cache: new Map() } };
+  runtime.resolveBotMember = async () => ({ id: "me" });
+  runtime.resolveGuildLanguage = () => "de";
+  runtime.loadGuildSettingsCached = async () => stored;
+  runtime.markGuildWelcomeSent = async (guildId) => { marked.push(guildId); stored = { welcomeSentAt: "2026-12-15T10:00:00.000Z" }; };
+
+  await runtime.sendGuildOnboardingMessage(joined);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(marked, [GUILD_ID]);
+  assert.match(allText(sent[0]), /Wichtigste Befehle/);
+
+  await runtime.sendGuildOnboardingMessage(joined);
+  assert.equal(sent.length, 1, "no second welcome");
+  assert.deepEqual(marked, [GUILD_ID]);
+});
+
+test("without a database the welcome still comes, and a failed send is not marked as sent (#637)", async () => {
+  const { runtime } = buildWorld();
+  const marked = [];
+  const system = channel("3", "willkommen", ChannelType.GuildText, 9, () => perms());
+  let fail = true;
+  const sent = [];
+  system.send = async (payload) => { if (fail) throw new Error("Missing Access"); sent.push(payload); };
+  const joined = { id: GUILD_ID, name: "Club", systemChannel: system, channels: { cache: new Map() } };
+  runtime.resolveBotMember = async () => ({ id: "me" });
+  runtime.resolveGuildLanguage = () => "de";
+  runtime.loadGuildSettingsCached = async () => { throw new Error("db down"); };
+  runtime.markGuildWelcomeSent = async (guildId) => { marked.push(guildId); };
+
+  await assert.rejects(runtime.sendGuildOnboardingMessage(joined), /Missing Access/);
+  assert.deepEqual(marked, []);
+  fail = false;
+  await runtime.sendGuildOnboardingMessage(joined);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(marked, [GUILD_ID]);
+});
+
+test("a stored welcome mark is a date or nothing (#637)", () => {
+  assert.equal(normalizeGuildSettings({ welcomeSentAt: "2026-12-15T10:00:00Z" }).welcomeSentAt, "2026-12-15T10:00:00.000Z");
+  assert.equal("welcomeSentAt" in normalizeGuildSettings({ welcomeSentAt: "soon" }), false);
 });
 
 test("the panel channel from the setup comes first for the now-playing panel", () => {
