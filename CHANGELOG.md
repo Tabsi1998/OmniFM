@@ -12,8 +12,8 @@ steht in `scripts/release.mjs`.
 
 - **semver aktualisiert (#535):** `npm audit` meldete eine Lücke in semver
   (ReDoS beim Lesen von Versionsbereichen, nur Entwicklungswerkzeuge). Die
-  Sperrdatei hebt semver auf 6.3.2 und 7.8.6; `npm audit` ist im Hauptprojekt
-  wieder ohne Befund.
+  Sperrdatei des Hauptprojekts hebt semver auf 6.3.2 und 7.8.6. Die
+  Sperrdatei im Frontend enthält kein semver und bleibt unverändert.
 - **DNS-Zeitgrenze für ausgehende Abrufe:** Eine hängende Namensauflösung
   hält Wiedergabe, Failback, Now-Playing und den Stream-Test nicht mehr
   fest. Nach `DNS_LOOKUP_TIMEOUT_MS` (Standard 7 s, 500 ms bis 30 s) gibt
