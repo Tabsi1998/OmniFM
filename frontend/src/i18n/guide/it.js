@@ -38,9 +38,10 @@ const guide = {
     },
   ],
   clipLabel: 'Clip da Discord, senza audio',
+  clipPlay: 'Riproduci',
   // The subtitle lines of the real Discord clips (#433), one per cue in demo/clips.js.
   clips: {
-    commander: ['Su omnifm.xyz, clicca «Invita il commander».', 'Si apre Discord: scegli il tuo server e premi «Continua».', 'Premi «Autorizza».', 'OmniFM DJ compare nell’elenco dei membri.'],
+    commander: ['Su omnifm.xyz, clicca «Invita il commander».', 'Si apre Discord: scegli il tuo server e premi «Continue».', 'Premi «Authorize».', 'OmniFM DJ compare nell’elenco dei membri.'],
     worker: ['Scrivi /invite in un canale testuale e premi Invio.', 'La risposta ha un pulsante per ogni worker.', 'Invita «OmniFM 1» e autorizzalo.', 'OmniFM 1 compare nel tuo server.'],
     play: ['Entra nel canale vocale.', 'Scrivi /play e poi «lofi».', 'Scegli un suggerimento e premi Invio.', 'Compare il pannello e la radio suona.'],
     panel: ['Pausa ferma lo stream per un momento.', 'Riprendi continua a suonare.', 'Un pulsante preferito passa subito a quella stazione.', 'Il browser delle stazioni le mostra tutte.'],

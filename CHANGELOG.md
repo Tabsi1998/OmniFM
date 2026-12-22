@@ -10,8 +10,9 @@ steht in `scripts/release.mjs`.
 
 ### Neu
 
-- **Echte Discord-Clips vorbereitet:** Die Seite „Erste Schritte“ kann zu
-  jedem Schritt einen echten Clip aus Discord zeigen: stumm, als Schleife,
+- **Echte Discord-Clips vorbereitet:** Die Seite „Erste Schritte“ und das
+  How-To auf der Startseite können zu jedem Schritt einen echten Clip aus
+  Discord zeigen, der `/setup`-Clip steht beim Schritt „Radio starten“: stumm, als Schleife,
   mit Standbild, geladen erst beim Hinscrollen und mit Untertiteln als Text
   in allen neun Sprachen. `scripts/prepare-discord-clips.mjs` schneidet die
   Aufnahmen zu, entfernt den Ton und hält jede Datei unter 1,5 MB; das

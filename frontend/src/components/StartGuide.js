@@ -10,23 +10,12 @@ import { ArrowRight, ChevronDown, ChevronUp, LifeBuoy, Sparkles } from 'lucide-r
 import { useI18n } from '../i18n.js';
 import { resolvePrimaryInviteUrl } from '../lib/invite.js';
 import { buildPageHref } from '../lib/pageRouting.js';
-import ClipLoop from './demo/ClipLoop.js';
-import { CLIPS } from './demo/clips.js';
-import LiveDemo from './demo/LiveDemo.js';
+import StepPicture, { useGuideTexts } from './demo/StepPicture.js';
 
 const DEMO_OF_STEP = { commander: 'commander', worker: 'worker', play: 'play', panel: 'panel' };
-const GUIDE_TEXTS = import.meta.glob('../i18n/guide/*.js');
-
-function useGuideTexts(locale) {
-  const [texts, setTexts] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    const load = GUIDE_TEXTS[`../i18n/guide/${locale}.js`] || GUIDE_TEXTS['../i18n/guide/en.js'];
-    load().then((module) => { if (alive) setTexts(module.default); });
-    return () => { alive = false; };
-  }, [locale]);
-  return texts;
-}
+// Clips without a drawn demo, shown below a step once they are there: /setup
+// is the guided way to the first song, so it sits with "Radio starten".
+const EXTRA_CLIP_OF_STEP = { play: 'setup' };
 
 const css = `
 .sg-step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 40px; align-items: start; }
@@ -66,11 +55,16 @@ function HelpItem({ item, open, onToggle }) {
   );
 }
 
-function StepPicture({ step, s }) {
+function StepPictures({ step, s }) {
   const scene = DEMO_OF_STEP[step];
+  const extra = EXTRA_CLIP_OF_STEP[step];
   if (!scene) return null;
-  if (CLIPS[scene]) return <ClipLoop name={scene} clip={CLIPS[scene]} lines={s.clips?.[scene] || []} label={s.clipLabel} />;
-  return <LiveDemo scene={scene} size={step === 'panel' ? 'large' : 'small'} />;
+  return (
+    <div style={{ display: 'grid', gap: 24, minWidth: 0 }}>
+      <StepPicture scene={scene} size={step === 'panel' ? 'large' : 'small'} texts={s} />
+      {extra ? <StepPicture scene={extra} texts={s} demo={false} /> : null}
+    </div>
+  );
 }
 
 export default function StartGuide({ bots = [] }) {
@@ -134,7 +128,7 @@ function Guide({ s, bots, locale }) {
                   </a>
                 ) : null}
               </div>
-              <StepPicture step={step.id} s={s} />
+              <StepPictures step={step.id} s={s} />
             </article>
           ))}
         </div>

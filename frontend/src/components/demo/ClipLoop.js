@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 import { cueAt } from './clips.js';
 
-export default function ClipLoop({ name, clip, lines = [], label = '' }) {
+export default function ClipLoop({ name, clip, lines = [], label = '', playLabel = '' }) {
   const box = useRef(null);
   const video = useRef(null);
   const [near, setNear] = useState(() => typeof IntersectionObserver !== 'function');
@@ -61,8 +61,11 @@ export default function ClipLoop({ name, clip, lines = [], label = '' }) {
           </video>
         ) : null}
         {near && still && !playing ? (
-          <button type="button" onClick={play} aria-label={label} data-testid={`clip-${name}-play`} style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,0.25)', border: 'none', cursor: 'pointer' }}>
-            <Play size={40} color="#fff" />
+          // The button has its own visible words; the video's label stays the
+          // only description of the clip, so a screen reader says it once.
+          <button type="button" onClick={play} data-testid={`clip-${name}-play`} style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', alignContent: 'center', gap: 8, background: 'rgba(0,0,0,0.35)', border: 'none', cursor: 'pointer', color: '#fff', fontSize: 15, fontWeight: 700 }}>
+            <Play size={40} color="#fff" aria-hidden="true" />
+            <span>{playLabel || 'Play'}</span>
           </button>
         ) : null}
       </div>
