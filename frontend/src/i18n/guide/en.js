@@ -37,6 +37,16 @@ const guide = {
       tips: ['Language: which language OmniFM answers in on your server.', 'Voice Guard: what OmniFM does when someone moves it to another channel.', 'Events: plan radio shows at fixed times.'],
     },
   ],
+  clipLabel: 'Clip from Discord, silent',
+  clipPlay: 'Play',
+  // The subtitle lines of the real Discord clips (#433), one per cue in demo/clips.js.
+  clips: {
+    commander: ['On omnifm.xyz, click “Invite commander”.', 'Discord opens: pick your server and press “Continue”.', 'Press “Authorize”.', 'OmniFM DJ now shows up in the member list.'],
+    worker: ['Type /invite in a text channel and press Enter.', 'The answer has a button for each worker.', 'Invite “OmniFM 1” and authorize it.', 'OmniFM 1 now shows up in your server.'],
+    play: ['Join the voice channel.', 'Type /play and then “lofi”.', 'Pick a suggestion and press Enter.', 'The panel appears and the radio plays.'],
+    panel: ['Pause stops the stream for a moment.', 'Resume plays on.', 'A favourite button switches straight to that station.', 'The station browser shows all stations.'],
+    setup: ['/setup guides you in three steps.', '① Choose a voice channel.', '② Choose a station.', '③ Choose the channel for the panel.'],
+  },
   inviteLabel: 'Invite commander',
   dashboardLink: 'Open the dashboard',
   helpTitle: 'When something does not work',

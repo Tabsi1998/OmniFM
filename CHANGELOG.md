@@ -8,6 +8,17 @@ steht in `scripts/release.mjs`.
 
 ## Unveröffentlicht
 
+### Neu
+
+- **Echte Discord-Clips vorbereitet:** Die Seite „Erste Schritte“ und das
+  How-To auf der Startseite können zu jedem Schritt einen echten Clip aus
+  Discord zeigen, der `/setup`-Clip steht beim Schritt „Radio starten“: stumm, als Schleife,
+  mit Standbild, geladen erst beim Hinscrollen und mit Untertiteln als Text
+  in allen neun Sprachen. `scripts/prepare-discord-clips.mjs` schneidet die
+  Aufnahmen zu, entfernt den Ton und hält jede Datei unter 1,5 MB; das
+  Drehbuch steht in `docs/discord-clips.md`. Bis die Clips da sind, bleiben
+  die gezeichneten Demos. (#433)
+
 ### Behoben
 
 - **DNS-Zeitgrenze für ausgehende Abrufe:** Eine hängende Namensauflösung

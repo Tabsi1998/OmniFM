@@ -37,6 +37,16 @@ const guide = {
       tips: ['Dil: OmniFM’in sunucunda hangi dilde yanıt verdiği.', 'Voice Guard: biri OmniFM’i başka bir kanala taşıdığında ne yapacağı.', 'Etkinlikler: belirli saatlerde radyo yayınları planlamak.'],
     },
   ],
+  clipLabel: 'Discord’dan klip, sessiz',
+  clipPlay: 'Oynat',
+  // The subtitle lines of the real Discord clips (#433), one per cue in demo/clips.js.
+  clips: {
+    commander: ['omnifm.xyz’de „Commander’ı davet et”e tıkla.', 'Discord açılır: sunucunu seç ve „Continue”a bas.', '„Authorize”a bas.', 'OmniFM DJ artık üye listesinde.'],
+    worker: ['Bir metin kanalına /invite yaz ve Enter’a bas.', 'Yanıtta her worker için bir düğme var.', '„OmniFM 1”i davet et ve yetkilendir.', 'OmniFM 1 artık sunucunda.'],
+    play: ['Ses kanalına katıl.', '/play, ardından „lofi” yaz.', 'Bir öneri seç ve Enter’a bas.', 'Panel görünür ve radyo çalar.'],
+    panel: ['Duraklat yayını kısa süre durdurur.', 'Devam et çalmayı sürdürür.', 'Bir favori düğmesi doğrudan o istasyona geçer.', 'İstasyon tarayıcısı tüm istasyonları gösterir.'],
+    setup: ['/setup seni üç adımda yönlendirir.', '① Bir ses kanalı seç.', '② Bir istasyon seç.', '③ Panel için kanalı seç.'],
+  },
   inviteLabel: 'Commander’ı davet et',
   dashboardLink: 'Web paneline git',
   helpTitle: 'Bir şey çalışmadığında',
