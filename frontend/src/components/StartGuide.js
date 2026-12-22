@@ -3,12 +3,15 @@
 // the dashboard and what helps when something does not work. The bot links
 // here from its welcome message, /setup and /help; the start page's how-to,
 // the menu and the FAQ do too. Its texts are one small file per language
-// (i18n/guide/), loaded with this page only.
+// (i18n/guide/), loaded with this page only. Once a real Discord clip is
+// there (#433, demo/clips.js), its step shows the clip instead of the demo.
 import { useEffect, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp, LifeBuoy, Sparkles } from 'lucide-react';
 import { useI18n } from '../i18n.js';
 import { resolvePrimaryInviteUrl } from '../lib/invite.js';
 import { buildPageHref } from '../lib/pageRouting.js';
+import ClipLoop from './demo/ClipLoop.js';
+import { CLIPS } from './demo/clips.js';
 import LiveDemo from './demo/LiveDemo.js';
 
 const DEMO_OF_STEP = { commander: 'commander', worker: 'worker', play: 'play', panel: 'panel' };
@@ -61,6 +64,13 @@ function HelpItem({ item, open, onToggle }) {
       {open ? <p style={{ margin: 0, padding: '0 18px 16px', color: '#C4C4CC', fontSize: 14.5, lineHeight: 1.7 }}>{item.answer}</p> : null}
     </div>
   );
+}
+
+function StepPicture({ step, s }) {
+  const scene = DEMO_OF_STEP[step];
+  if (!scene) return null;
+  if (CLIPS[scene]) return <ClipLoop name={scene} clip={CLIPS[scene]} lines={s.clips?.[scene] || []} label={s.clipLabel} />;
+  return <LiveDemo scene={scene} size={step === 'panel' ? 'large' : 'small'} />;
 }
 
 export default function StartGuide({ bots = [] }) {
@@ -124,7 +134,7 @@ function Guide({ s, bots, locale }) {
                   </a>
                 ) : null}
               </div>
-              {DEMO_OF_STEP[step.id] ? <LiveDemo scene={DEMO_OF_STEP[step.id]} size={step.id === 'panel' ? 'large' : 'small'} /> : null}
+              <StepPicture step={step.id} s={s} />
             </article>
           ))}
         </div>

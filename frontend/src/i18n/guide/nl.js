@@ -37,6 +37,15 @@ const guide = {
       tips: ['Taal: in welke taal OmniFM op je server antwoordt.', 'Voice Guard: wat OmniFM doet als iemand hem naar een ander kanaal verplaatst.', 'Events: radio-uitzendingen op vaste tijden plannen.'],
     },
   ],
+  clipLabel: 'Clip uit Discord, zonder geluid',
+  // The subtitle lines of the real Discord clips (#433), one per cue in demo/clips.js.
+  clips: {
+    commander: ['Klik op omnifm.xyz op „Commander uitnodigen”.', 'Discord opent: kies je server en druk op „Doorgaan”.', 'Druk op „Autoriseren”.', 'OmniFM DJ staat nu in de ledenlijst.'],
+    worker: ['Typ /invite in een tekstkanaal en druk op Enter.', 'Het antwoord heeft een knop voor elke worker.', 'Nodig „OmniFM 1” uit en autoriseer hem.', 'OmniFM 1 staat nu op je server.'],
+    play: ['Ga het spraakkanaal in.', 'Typ /play en dan „lofi”.', 'Kies een suggestie en druk op Enter.', 'Het paneel verschijnt en de radio speelt.'],
+    panel: ['Pauze zet de stream even stil.', 'Verder speelt weer.', 'Een favorietenknop schakelt meteen naar die zender.', 'De zenderbrowser toont alle zenders.'],
+    setup: ['/setup leidt je in drie stappen.', '① Kies een spraakkanaal.', '② Kies een zender.', '③ Kies het kanaal voor het paneel.'],
+  },
   inviteLabel: 'Commander uitnodigen',
   dashboardLink: 'Naar het dashboard',
   helpTitle: 'Als iets niet werkt',
