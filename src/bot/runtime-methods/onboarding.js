@@ -8,6 +8,7 @@ import { log } from "../../lib/logging.js";
 import { clipText } from "../../lib/helpers.js";
 import { getTier } from "../../core/entitlements.js";
 import { updateGuildSettings } from "../../lib/guild-settings.js";
+import { markGuildWelcomeSent, recallGuildWelcome } from "../../guild-welcome-store.js";
 import { buildInviteUrl } from "../../bot-config.js";
 import { buildNoticePayload } from "../commands/command-helpers.js";
 import {
@@ -130,11 +131,9 @@ const onboardingMethods = {
     if (!ONBOARDING_MESSAGE_ENABLED) return;
     if (!guild?.id) return;
 
-    // Removed and invited again within the 30 days, the settings are still
-    // there: the server already had its welcome (#637). Without a database
-    // the welcome comes as before.
-    const settings = await this.loadGuildSettingsCached(guild.id, { force: true }).catch(() => null);
-    if (settings?.welcomeSentAt) {
+    // Removed and invited again within the 30 days: the server already had
+    // its welcome (#637). Without a database the welcome comes as before.
+    if (await recallGuildWelcome(guild.id)) {
       log("INFO", `[${this.config.name}] Onboarding: ${guild.id} hatte die Willkommensnachricht schon.`);
       return;
     }
@@ -145,14 +144,9 @@ const onboardingMethods = {
       return;
     }
     await channel.send(this.buildOnboardingMessagePayload(guild));
-    await this.markGuildWelcomeSent(guild.id);
-  },
-
-  async markGuildWelcomeSent(guildId) {
-    const result = await updateGuildSettings(guildId, { welcomeSentAt: new Date().toISOString() });
-    this.invalidateGuildSettingsCache?.(guildId);
-    if (!result?.ok) {
-      log("INFO", `[${this.config.name}] Onboarding: Willkommensnachricht auf ${guildId} nicht vermerkt (${result?.error || "unbekannt"}).`);
+    const marked = await markGuildWelcomeSent(guild.id);
+    if (!marked.ok && marked.error !== "db_unavailable") {
+      log("INFO", `[${this.config.name}] Onboarding: Willkommensnachricht auf ${guild.id} nicht vermerkt (${marked.error}).`);
     }
   },
 

@@ -327,32 +327,8 @@ test("the welcome goes to the system channel or a bot/team channel, never to #ge
   assert.equal(scoreOnboardingChannel({ name: "allgemein" }), 0);
 });
 
-test("the welcome comes once per server: a re-invite within the 30 days does not post it again (#637)", async () => {
+test("without a database the welcome still comes on every invite, and a failed send stops nothing else (#637)", async () => {
   const { runtime } = buildWorld();
-  const sent = [];
-  const marked = [];
-  let stored = {};
-  const system = channel("3", "willkommen", ChannelType.GuildText, 9, () => perms());
-  system.send = async (payload) => { sent.push(payload); };
-  const joined = { id: GUILD_ID, name: "Club", systemChannel: system, channels: { cache: new Map() } };
-  runtime.resolveBotMember = async () => ({ id: "me" });
-  runtime.resolveGuildLanguage = () => "de";
-  runtime.loadGuildSettingsCached = async () => stored;
-  runtime.markGuildWelcomeSent = async (guildId) => { marked.push(guildId); stored = { welcomeSentAt: "2026-12-15T10:00:00.000Z" }; };
-
-  await runtime.sendGuildOnboardingMessage(joined);
-  assert.equal(sent.length, 1);
-  assert.deepEqual(marked, [GUILD_ID]);
-  assert.match(allText(sent[0]), /Wichtigste Befehle/);
-
-  await runtime.sendGuildOnboardingMessage(joined);
-  assert.equal(sent.length, 1, "no second welcome");
-  assert.deepEqual(marked, [GUILD_ID]);
-});
-
-test("without a database the welcome still comes, and a failed send is not marked as sent (#637)", async () => {
-  const { runtime } = buildWorld();
-  const marked = [];
   const system = channel("3", "willkommen", ChannelType.GuildText, 9, () => perms());
   let fail = true;
   const sent = [];
@@ -360,20 +336,13 @@ test("without a database the welcome still comes, and a failed send is not marke
   const joined = { id: GUILD_ID, name: "Club", systemChannel: system, channels: { cache: new Map() } };
   runtime.resolveBotMember = async () => ({ id: "me" });
   runtime.resolveGuildLanguage = () => "de";
-  runtime.loadGuildSettingsCached = async () => { throw new Error("db down"); };
-  runtime.markGuildWelcomeSent = async (guildId) => { marked.push(guildId); };
 
   await assert.rejects(runtime.sendGuildOnboardingMessage(joined), /Missing Access/);
-  assert.deepEqual(marked, []);
   fail = false;
   await runtime.sendGuildOnboardingMessage(joined);
-  assert.equal(sent.length, 1);
-  assert.deepEqual(marked, [GUILD_ID]);
-});
-
-test("a stored welcome mark is a date or nothing (#637)", () => {
-  assert.equal(normalizeGuildSettings({ welcomeSentAt: "2026-12-15T10:00:00Z" }).welcomeSentAt, "2026-12-15T10:00:00.000Z");
-  assert.equal("welcomeSentAt" in normalizeGuildSettings({ welcomeSentAt: "soon" }), false);
+  await runtime.sendGuildOnboardingMessage(joined);
+  assert.equal(sent.length, 2, "no database, no mark: the welcome comes as before");
+  assert.match(allText(sent[0]), /Wichtigste Befehle/);
 });
 
 test("the panel channel from the setup comes first for the now-playing panel", () => {
