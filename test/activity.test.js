@@ -108,11 +108,13 @@ test("what plays in the channel, only for someone in that channel", async () => 
   assert.equal(here.status, 200);
   assert.equal(here.body.channelName, "Radio");
   assert.deepEqual(here.body.streams, [{
+    botId: null,
     botName: "OmniFM 1",
     stationKey: "groovesalad",
     stationName: "Groove Salad",
     recovering: false,
     song: "Air - La Femme d'Argent",
+    volume: null,
     logoUrl: "/api/image/station/groovesalad",
   }]);
   assert.deepEqual(here.body.listeners, [{ id: USER, name: "Ada", avatarUrl: `https://cdn.discordapp.com/avatars/${USER}/a.png?size=64` }], "people, not bots");

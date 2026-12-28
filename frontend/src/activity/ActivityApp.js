@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 // The OmniFM Activity in a Discord voice channel (#308, prototype): what
 // plays in this channel, the station's logo, the song, and who listens.
 // Discord opens it as https://<app>.discordsays.com/ and passes every
 // request on to omnifm.xyz (URL mappings /api, /assets and / -> /activity),
 // so all addresses here are relative. German or English, like the bot.
+// Part 2: a volume slider per bot, under the /setvolume rule of /perm.
 
 const german = /^de\b/i.test(typeof navigator === 'undefined' ? '' : navigator.language || '');
 const say = (de, en) => (german ? de : en);
@@ -29,6 +30,9 @@ const MESSAGES = {
   not_in_channel: () => say('Du bist gerade nicht in diesem Sprachkanal.', 'You are not in this voice channel right now.'),
   no_guild: () => say('OmniFM ist auf diesem Server nicht.', 'OmniFM is not on this server.'),
   not_configured: () => say('Die Activity ist bei OmniFM noch nicht eingerichtet.', 'The Activity is not set up at OmniFM yet.'),
+  not_allowed: () => say('Du darfst die Lautstärke hier nicht ändern: Eine Rollenregel von /perm erlaubt es dir nicht.', 'You may not change the volume here: a /perm role rule does not allow it.'),
+  no_stream: () => say('Dieser Bot spielt hier gerade nicht mehr.', 'This bot is not playing here anymore.'),
+  volume_failed: () => say('Die Lautstärke ließ sich gerade nicht ändern. Versuch es gleich noch einmal.', 'The volume could not be changed right now. Try again in a moment.'),
   discord_refused: () => say('Discord hat die Anmeldung nicht bestätigt. Bitte die Activity neu starten.', 'Discord did not confirm the sign-in. Please restart the Activity.'),
 };
 const messageFor = (error) => (MESSAGES[error?.message] || (() => say('Das hat nicht geklappt. Bitte die Activity neu starten.', 'That did not work. Please restart the Activity.')))();
@@ -37,7 +41,53 @@ function Initial({ name }) {
   return <div className="act-logo act-logo-initial" aria-hidden="true">{String(name || '?').trim().charAt(0).toUpperCase()}</div>;
 }
 
-function Stream({ stream }) {
+// The slider sends once it rests for a moment, not on every step of a drag.
+const VOLUME_SETTLE_MS = 300;
+
+function Volume({ stream, onSet }) {
+  const [level, setLevel] = useState(stream.volume);
+  const [pending, setPending] = useState(false);
+  // What the server says, unless the person is moving the slider right now.
+  useEffect(() => {
+    if (!pending) setLevel(stream.volume);
+  }, [pending, stream.volume]);
+  useEffect(() => {
+    if (!pending) return undefined;
+    let current = true;
+    const timer = setTimeout(async () => {
+      const done = await onSet(stream.botId, level);
+      if (!current) return;
+      if (!done) setLevel(stream.volume);
+      setPending(false);
+    }, VOLUME_SETTLE_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [level, onSet, pending, stream.botId, stream.volume]);
+  const label = say('Lautstärke', 'Volume');
+  return (
+    <label className="act-volume">
+      <span className="act-label">{label}</span>
+      <input
+        type="range"
+        min="0"
+        max="100"
+        step="5"
+        value={level}
+        aria-label={`${label} ${stream.botName}`}
+        data-testid="activity-volume"
+        onChange={(event) => {
+          setLevel(Number(event.target.value));
+          setPending(true);
+        }}
+      />
+      <span className="act-volume-value" data-testid="activity-volume-value">{level} %</span>
+    </label>
+  );
+}
+
+function Stream({ stream, onSetVolume }) {
   const [broken, setBroken] = useState(false);
   return (
     <section className="act-stream" data-testid="activity-stream">
@@ -49,6 +99,7 @@ function Stream({ stream }) {
         <h1 className="act-station">{stream.stationName || say('Unbekannter Sender', 'Unknown station')}</h1>
         <p className="act-song" data-testid="activity-song">{stream.song || say('Kein Songtitel vom Sender', 'No song title from the station')}</p>
         <p className="act-bot">{stream.botName}</p>
+        {stream.botId && Number.isInteger(stream.volume) ? <Volume stream={stream} onSet={onSetVolume} /> : null}
       </div>
     </section>
   );
@@ -85,6 +136,8 @@ export default function ActivityApp({ loadSdk = loadDiscordSdk }) {
   const [now, setNow] = useState(null);
   // A new sign-in when the session ran out; the phase alone must not restart it.
   const [attempt, setAttempt] = useState(0);
+  // Who and where, for the volume: the session and the SDK's server and channel.
+  const place = useRef(null);
 
   useEffect(() => {
     if (!inDiscord) return undefined;
@@ -108,6 +161,7 @@ export default function ActivityApp({ loadSdk = loadDiscordSdk }) {
         if (!stopped) setPhase('no-channel');
         return;
       }
+      place.current = { session: token.session, guildId: sdk.guildId, channelId: sdk.channelId };
       const load = async () => {
         if (stopped) return;
         try {
@@ -139,6 +193,25 @@ export default function ActivityApp({ loadSdk = loadDiscordSdk }) {
     };
   }, [attempt, inDiscord, loadSdk]);
 
+  const setVolume = useCallback(async (botId, volume) => {
+    const where = place.current;
+    if (!where) return false;
+    try {
+      const done = await api('/api/activity/volume', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${where.session}` },
+        body: JSON.stringify({ guildId: where.guildId, channelId: where.channelId, botId, volume }),
+      });
+      setNow((current) => (current ? { ...current, streams: current.streams.map((stream) => (stream.botId === botId ? { ...stream, volume: done.volume } : stream)) } : current));
+      setProblem('');
+      return true;
+    } catch (err) {
+      setProblem(messageFor(err));
+      if (err.status === 401) setAttempt((value) => value + 1);
+      return false;
+    }
+  }, []);
+
   if (phase === 'outside') {
     return (
       <main className="act-page act-outside" data-testid="activity-outside">
@@ -161,7 +234,7 @@ export default function ActivityApp({ loadSdk = loadDiscordSdk }) {
       {now ? (
         <>
           {now.streams.length
-            ? now.streams.map((stream) => <Stream key={`${stream.botName}-${stream.stationKey}`} stream={stream} />)
+            ? now.streams.map((stream) => <Stream key={`${stream.botName}-${stream.stationKey}`} stream={stream} onSetVolume={setVolume} />)
             : <p className="act-note" data-testid="activity-silent">{say('In diesem Kanal spielt OmniFM gerade nichts. Starte einen Sender mit /play.', 'OmniFM is not playing in this channel right now. Start a station with /play.')}</p>}
           <Listeners listeners={now.listeners || []} />
         </>

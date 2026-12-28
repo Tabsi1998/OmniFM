@@ -185,6 +185,26 @@ export function collectGuildLiveDetails(runtimes, guildId) {
  * Activity, #308): the station and the song, nothing about the stream's health.
  */
 export function collectChannelNowPlaying(runtimes, guildId, channelId) {
+  return listChannelPlayback(runtimes, guildId, channelId).map(({ status, detail, botId }) => {
+    const meta = detail.meta && typeof detail.meta === "object" ? detail.meta : {};
+    const volume = Number(detail.volume);
+    return {
+      botId,
+      botName: status.name || "OmniFM",
+      stationKey: detail.stationKey || null,
+      stationName: detail.stationName || detail.stationKey || null,
+      recovering: detail.recovering === true,
+      song: clipText(meta.displayTitle || [meta.artist, meta.title].filter(Boolean).join(" - ") || "", 160) || null,
+      volume: Number.isInteger(volume) && volume >= 0 && volume <= 100 ? volume : null,
+    };
+  });
+}
+
+/**
+ * The bots that play (or reconnect) in one voice channel, with the runtime
+ * that controls each: the Activity's volume (#308) goes only to one of these.
+ */
+export function listChannelPlayback(runtimes, guildId, channelId) {
   const rows = [];
   for (const runtime of sortDashboardRuntimes(runtimes)) {
     if (typeof runtime?.getPublicStatus !== "function" && typeof runtime?.getDashboardStatus !== "function") continue;
@@ -192,14 +212,7 @@ export function collectChannelNowPlaying(runtimes, guildId, channelId) {
     const detail = resolveDashboardGuildDetail(runtime, guildId, status);
     if (!detail || String(detail.channelId || "") !== String(channelId)) continue;
     if (detail.playing !== true && detail.recovering !== true) continue;
-    const meta = detail.meta && typeof detail.meta === "object" ? detail.meta : {};
-    rows.push({
-      botName: status.name || "OmniFM",
-      stationKey: detail.stationKey || null,
-      stationName: detail.stationName || detail.stationKey || null,
-      recovering: detail.recovering === true,
-      song: clipText(meta.displayTitle || [meta.artist, meta.title].filter(Boolean).join(" - ") || "", 160) || null,
-    });
+    rows.push({ runtime, status, detail, botId: String(status.botId || status.id || runtime?.config?.id || "") || null });
   }
   return rows;
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ActivityApp, { insideDiscord } from './ActivityApp.js';
 
 // The OmniFM Activity (#308): outside Discord a hint; inside, the SDK signs
@@ -105,6 +105,51 @@ describe('the Activity', () => {
     await waitFor(() => expect(asked).toBeGreaterThanOrEqual(5), { timeout: 3000 });
     expect(calls.filter((call) => call[0] === 'authorize')).toHaveLength(2);
     expect(screen.getByTestId('activity-silent')).toBeTruthy();
+  });
+
+  function playingWithVolume(requests, volumeAnswer) {
+    return vi.fn(async (url, options = {}) => {
+      requests.push([url, options]);
+      if (url === '/api/activity/config') return answer(200, { clientId: '100000000000000001' });
+      if (url === '/api/activity/token') return answer(200, { access_token: 'a', session: 'session-1' });
+      if (url === '/api/activity/volume') return volumeAnswer(JSON.parse(options.body));
+      return answer(200, {
+        channelName: 'Radio',
+        refreshMs: 60_000,
+        streams: [{ botId: 'bot-2', botName: 'OmniFM 2', stationKey: 'a', stationName: 'Alpha', song: null, logoUrl: null, recovering: false, volume: 80 }],
+        listeners: [],
+      });
+    });
+  }
+
+  it('the volume: the slider shows the bot\'s volume and sets it for the channel', async () => {
+    window.history.replaceState({}, '', '/activity/?frame_id=f&instance_id=i');
+    const requests = [];
+    vi.stubGlobal('fetch', playingWithVolume(requests, (body) => answer(200, { ok: true, botId: body.botId, volume: body.volume })));
+    await act(async () => { render(<ActivityApp loadSdk={fakeSdk([])} />); });
+    const slider = await screen.findByTestId('activity-volume');
+    expect(slider.value).toBe('80');
+    expect(slider.getAttribute('aria-label')).toMatch(/Lautstärke|Volume/);
+
+    fireEvent.change(slider, { target: { value: '70' } });
+    fireEvent.change(slider, { target: { value: '35' } });
+    await waitFor(() => expect(requests.filter(([url]) => url === '/api/activity/volume')).toHaveLength(1));
+    const [, options] = requests.find(([url]) => url === '/api/activity/volume');
+    expect(options.method).toBe('POST');
+    expect(options.headers.Authorization).toBe('Bearer session-1');
+    expect(JSON.parse(options.body)).toEqual({ guildId: GUILD, channelId: CHANNEL, botId: 'bot-2', volume: 35 });
+    expect(screen.getByTestId('activity-volume-value').textContent).toBe('35 %');
+    expect(screen.queryByTestId('activity-problem')).toBeNull();
+  });
+
+  it('the volume: a role that may not change it gets told why, and the slider goes back', async () => {
+    window.history.replaceState({}, '', '/activity/?frame_id=f&instance_id=i');
+    vi.stubGlobal('fetch', playingWithVolume([], () => answer(403, { error: 'not_allowed' })));
+    await act(async () => { render(<ActivityApp loadSdk={fakeSdk([])} />); });
+    const slider = await screen.findByTestId('activity-volume');
+    fireEvent.change(slider, { target: { value: '10' } });
+    await waitFor(() => expect(screen.getByTestId('activity-problem').textContent).toMatch(/perm/));
+    expect(screen.getByTestId('activity-volume').value).toBe('80');
   });
 
   it('says plainly when the person is not in the channel', async () => {

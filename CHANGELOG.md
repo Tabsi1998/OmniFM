@@ -10,6 +10,10 @@ steht in `scripts/release.mjs`.
 
 ### Neu
 
+- **Lautstärke in der Discord Activity:** Wer im Sprachkanal ist, stellt in
+  der OmniFM-Activity die Lautstärke des Bots, der dort spielt, mit einem
+  Regler. Es gilt dieselbe `/perm`-Regel wie für `/setvolume`; ein Bot in
+  einem anderen Kanal bleibt unberührt. (#631, Teil 2 von #308)
 - **Wöchentlicher Nutzungsbericht für den Owner:** `GET /api/owner/usage-report`
   fasst die letzte abgeschlossene Kalenderwoche zusammen: Server neu, entfernt
   und aktiv, Hörstunden und Sitzungen gegen die Vorwoche, die fünf
