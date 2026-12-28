@@ -14,6 +14,13 @@ steht in `scripts/release.mjs`.
   der OmniFM-Activity die Lautstärke des Bots, der dort spielt, mit einem
   Regler. Es gilt dieselbe `/perm`-Regel wie für `/setvolume`; ein Bot in
   einem anderen Kanal bleibt unberührt. (#631, Teil 2 von #308)
+- **Wöchentlicher Nutzungsbericht für den Owner:** `GET /api/owner/usage-report`
+  fasst die letzte abgeschlossene Kalenderwoche zusammen: Server neu, entfernt
+  und aktiv, Hörstunden und Sitzungen gegen die Vorwoche, die fünf
+  beliebtesten Sender des Katalogs, die Premium-Nutzung je Plan und die
+  Probemonate getrennt davon (laufend, gestartet, ausgelaufen ohne Abo).
+  `?format=text` liefert denselben Bericht als fertigen Text. Nur Summen,
+  keine Server- oder Nutzernamen; es wird nichts Neues gespeichert. (#638)
 
 ### Verbessert
 
