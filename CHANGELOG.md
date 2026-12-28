@@ -10,6 +10,10 @@ steht in `scripts/release.mjs`.
 
 ### Neu
 
+- **Pause, Weiter und Stopp in der Discord Activity:** Wer im Sprachkanal ist,
+  pausiert, setzt fort oder stoppt in der OmniFM-Activity den Bot, der dort
+  spielt. Es gelten dieselben `/perm`-Regeln wie für `/pause`, `/resume` und
+  `/stop`; die Activity zeigt, wenn ein Bot pausiert ist. (Teil 3 von #308)
 - **Echte Discord-Clips vorbereitet:** Die Seite „Erste Schritte“ und das
   How-To auf der Startseite können zu jedem Schritt einen echten Clip aus
   Discord zeigen, der `/setup`-Clip steht beim Schritt „Radio starten“:

@@ -152,6 +152,58 @@ describe('the Activity', () => {
     expect(screen.getByTestId('activity-volume').value).toBe('80');
   });
 
+  function playingWithControls(requests, controlAnswer, { paused = false } = {}) {
+    return vi.fn(async (url, options = {}) => {
+      requests.push([url, options]);
+      if (url === '/api/activity/config') return answer(200, { clientId: '100000000000000001' });
+      if (url === '/api/activity/token') return answer(200, { access_token: 'a', session: 'session-1' });
+      if (url === '/api/activity/control') return controlAnswer(JSON.parse(options.body));
+      return answer(200, {
+        channelName: 'Radio',
+        refreshMs: 60_000,
+        streams: [{ botId: 'bot-2', botName: 'OmniFM 2', stationKey: 'a', stationName: 'Alpha', song: null, logoUrl: null, recovering: false, paused, volume: 80 }],
+        listeners: [],
+      });
+    });
+  }
+
+  it('the controls: pause turns into resume, and stop takes the bot off the page', async () => {
+    window.history.replaceState({}, '', '/activity/?frame_id=f&instance_id=i');
+    const requests = [];
+    vi.stubGlobal('fetch', playingWithControls(requests, (body) => answer(200, { ok: true, botId: body.botId, action: body.action })));
+    await act(async () => { render(<ActivityApp loadSdk={fakeSdk([])} />); });
+    const toggle = await screen.findByTestId('activity-toggle');
+    expect(toggle.textContent).toMatch(/Pause/);
+
+    await act(async () => { fireEvent.click(toggle); });
+    await waitFor(() => expect(screen.getByTestId('activity-toggle').textContent).toMatch(/Weiter|Resume/));
+    expect(screen.getByTestId('activity-stream').textContent).toMatch(/Pausiert|Paused/);
+    const [, options] = requests.find(([url]) => url === '/api/activity/control');
+    expect(options.method).toBe('POST');
+    expect(options.headers.Authorization).toBe('Bearer session-1');
+    expect(JSON.parse(options.body)).toEqual({ guildId: GUILD, channelId: CHANNEL, botId: 'bot-2', action: 'pause' });
+
+    await act(async () => { fireEvent.click(screen.getByTestId('activity-toggle')); });
+    await waitFor(() => expect(screen.getByTestId('activity-toggle').textContent).toMatch(/Pause/));
+    await act(async () => { fireEvent.click(screen.getByTestId('activity-stop')); });
+    await waitFor(() => expect(screen.queryByTestId('activity-stream')).toBeNull());
+    const actions = requests.filter(([url]) => url === '/api/activity/control').map(([, sent]) => JSON.parse(sent.body).action);
+    expect(actions).toEqual(['pause', 'resume', 'stop']);
+    expect(screen.getByTestId('activity-silent')).toBeTruthy();
+  });
+
+  it('the controls: a paused bot offers resume, and a blocked role gets told why', async () => {
+    window.history.replaceState({}, '', '/activity/?frame_id=f&instance_id=i');
+    vi.stubGlobal('fetch', playingWithControls([], () => answer(403, { error: 'not_allowed' }), { paused: true }));
+    await act(async () => { render(<ActivityApp loadSdk={fakeSdk([])} />); });
+    const toggle = await screen.findByTestId('activity-toggle');
+    expect(toggle.textContent).toMatch(/Weiter|Resume/);
+    await act(async () => { fireEvent.click(screen.getByTestId('activity-stop')); });
+    await waitFor(() => expect(screen.getByTestId('activity-problem').textContent).toMatch(/perm/));
+    expect(screen.getByTestId('activity-problem').textContent).not.toMatch(/Lautstärke|volume/);
+    expect(screen.getByTestId('activity-stream')).toBeTruthy();
+  });
+
   it('says plainly when the person is not in the channel', async () => {
     window.history.replaceState({}, '', '/activity/?frame_id=f&instance_id=i');
     vi.stubGlobal('fetch', vi.fn(async (url) => {

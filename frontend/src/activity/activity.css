@@ -131,6 +131,39 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.act-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.act-button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--act-line);
+  border-radius: 8px;
+  background: #1a1d29;
+  color: var(--act-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.act-button:focus-visible {
+  outline: 2px solid var(--act-accent);
+  outline-offset: 2px;
+}
+
+.act-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.act-button-stop {
+  color: var(--act-warn);
+}
+
 .act-listeners ul {
   list-style: none;
   margin: 8px 0 0;
@@ -199,5 +232,9 @@ body {
 
   .act-logo {
     width: min(60vw, 220px);
+  }
+
+  .act-controls {
+    justify-content: center;
   }
 }

@@ -7,6 +7,9 @@
 //   POST /api/activity/volume  { guildId, channelId, botId, volume } the volume (0-100) of
 //                              the bot that plays in that voice channel (#308, part 2);
 //                              someone in that channel, under the /setvolume rule of /perm
+//   POST /api/activity/control { guildId, channelId, botId, action } pause, resume or stop
+//                              that bot (#308, part 3); under the /pause, /resume or /stop
+//                              rule of /perm, only for someone in that channel
 // The app is the commander's (the same as the dashboard's login). Sessions
 // live in memory as hashes only; nothing about the person is stored.
 import { createHash, randomBytes } from "node:crypto";
@@ -22,6 +25,7 @@ const SESSION_LIMIT = 5000;
 const LISTENER_LIMIT = 30;
 const REFRESH_MS = 10_000;
 const SNOWFLAKE = /^\d{17,22}$/;
+const CONTROL_ACTIONS = new Set(["pause", "resume", "stop"]);
 
 const hashOf = (token) => createHash("sha256").update(String(token)).digest("hex");
 
@@ -204,7 +208,7 @@ export function createActivityRoutes({
       return true;
     }
 
-    if (path === "/api/activity/volume") {
+    if (path === "/api/activity/volume" || path === "/api/activity/control") {
       if (req.method !== "POST") {
         methodNotAllowed(res, ["POST"]);
         return true;
@@ -221,9 +225,15 @@ export function createActivityRoutes({
         sendJson(res, 400, { error: "bad_request" });
         return true;
       }
+      const volumeChange = path === "/api/activity/volume";
       const volume = body?.volume;
-      if (!Number.isInteger(volume) || volume < 0 || volume > 100) {
+      const action = String(body?.action || "");
+      if (volumeChange && (!Number.isInteger(volume) || volume < 0 || volume > 100)) {
         sendJson(res, 400, { error: "bad_volume" });
+        return true;
+      }
+      if (!volumeChange && !CONTROL_ACTIONS.has(action)) {
+        sendJson(res, 400, { error: "bad_action" });
         return true;
       }
       const guildId = String(body?.guildId || "");
@@ -234,28 +244,33 @@ export function createActivityRoutes({
       const member = guild.members?.cache?.get(session.userId)
         || await guild.members?.fetch?.(session.userId).catch(() => null)
         || null;
-      if (!(await mayUseCommand({ guild, member, command: "setvolume" }))) {
+      // The same /perm rule as the slash command: /setvolume, /pause, /resume, /stop.
+      if (!(await mayUseCommand({ guild, member, command: volumeChange ? "setvolume" : action }))) {
         sendJson(res, 403, { error: "not_allowed" });
         return true;
       }
       // Only a bot that plays in this very channel; never one elsewhere on the server.
-      // A worker's channel comes from its last status: read it fresh, like /setvolume,
-      // so a bot that just moved is not changed in its new channel.
+      // A worker's channel comes from its last status: read it fresh, like the slash
+      // commands, so a bot that just moved is not changed in its new channel.
       const commander = runtimes.find((runtime) => runtime?.role === "commander");
       await Promise.resolve(commander?.workerManager?.refreshRemoteStates?.({ force: true })).catch(() => null);
       const botId = String(body?.botId || "");
       const target = listChannelPlayback(runtimes, guildId, channelId).find((row) => row.botId === botId) || null;
-      if (!target || typeof target.runtime?.setVolumeInGuild !== "function") {
+      const method = volumeChange ? "setVolumeInGuild" : `${action}InGuild`;
+      if (!target || typeof target.runtime?.[method] !== "function") {
         sendJson(res, 404, { error: "no_stream" });
         return true;
       }
-      const result = await Promise.resolve(target.runtime.setVolumeInGuild(guildId, volume)).catch((err) => ({ ok: false, error: err?.message || String(err) }));
+      const result = await Promise.resolve(volumeChange ? target.runtime.setVolumeInGuild(guildId, volume) : target.runtime[method](guildId))
+        .catch((err) => ({ ok: false, error: err?.message || String(err) }));
       if (!result?.ok) {
-        log("WARN", `[activity] Lautstärke nicht gesetzt: ${result?.error || "unknown"}`);
-        sendJson(res, 502, { error: "volume_failed" });
+        log("WARN", `[activity] ${volumeChange ? "Lautstärke" : action} nicht ausgeführt: ${result?.error || "unknown"}`);
+        sendJson(res, 502, { error: volumeChange ? "volume_failed" : "control_failed" });
         return true;
       }
-      sendJson(res, 200, { ok: true, botId, volume });
+      // The workers' status follows at once, so the next load already shows the change.
+      if (!volumeChange) await Promise.resolve(commander?.workerManager?.refreshRemoteStates?.({ force: true })).catch(() => null);
+      sendJson(res, 200, volumeChange ? { ok: true, botId, volume } : { ok: true, botId, action });
       return true;
     }
 

@@ -194,6 +194,7 @@ export function collectChannelNowPlaying(runtimes, guildId, channelId) {
       stationKey: detail.stationKey || null,
       stationName: detail.stationName || detail.stationKey || null,
       recovering: detail.recovering === true,
+      paused: detail.playbackPhase === "paused",
       song: clipText(meta.displayTitle || [meta.artist, meta.title].filter(Boolean).join(" - ") || "", 160) || null,
       volume: Number.isInteger(volume) && volume >= 0 && volume <= 100 ? volume : null,
     };
