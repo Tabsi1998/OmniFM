@@ -55,6 +55,7 @@ Die Dateien in einen Ordner außerhalb des Repos legen, z. B.
 Ab dann zeigt der Schritt auf `/start` und im How-To der Startseite den Clip
 statt der gezeichneten Demo (`demo/StepPicture.js`). Der `/setup`-Clip hat
 keine Demo; er erscheint unter „Radio starten“, sobald er eingetragen ist.
-Der Clip lädt erst beim Hinscrollen, läuft stumm im Kreis und bleibt bei
-„weniger Bewegung“ das Standbild, bis man ihn startet.
+Der Clip lädt erst beim Hinscrollen, läuft stumm im Kreis, aber nur, solange
+er im Blick ist, und lässt sich mit dem Knopf unten rechts anhalten. Bei
+„weniger Bewegung“ bleibt er das Standbild, bis man ihn startet.
 `ClipLoop.test.js` prüft Dateien, Größe und Untertitel.

@@ -30,6 +30,7 @@ function Clip({ scene, texts }) {
       lines={texts?.clips?.[scene] || []}
       label={texts?.clipLabel || ''}
       playLabel={texts?.clipPlay || ''}
+      pauseLabel={texts?.clipPause || ''}
     />
   );
 }

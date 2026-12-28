@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { Buffer } from 'node:buffer';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import ClipLoop from './ClipLoop.js';
 import { CLIP_MAX_BYTES, CLIP_NAMES, CLIPS, cueAt } from './clips.js';
@@ -24,8 +24,20 @@ function stubObserver() {
   });
 }
 
+function spyMedia() {
+  return {
+    play: vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve()),
+    pause: vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {}),
+  };
+}
+
+// jsdom has no video playback; these stand in and count the calls.
+let media = null;
+beforeEach(() => { media = spyMedia(); });
+
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   delete window.matchMedia;
   observed = null;
@@ -68,6 +80,45 @@ describe('ClipLoop', () => {
     expect(screen.queryByTestId('clip-play-play')).toBeNull();
   });
 
+  it('a button stops and starts the loop (WCAG 2.2.2)', () => {
+    render(<ClipLoop name="play" clip={CLIP} lines={LINES} label="Clip" playLabel="Abspielen" pauseLabel="Anhalten" />);
+    expect(media.play).toHaveBeenCalledTimes(1);
+    const toggle = screen.getByTestId('clip-play-toggle');
+    expect(toggle.getAttribute('aria-label')).toBe('Anhalten');
+    fireEvent.click(toggle);
+    expect(media.pause).toHaveBeenCalledTimes(1);
+    expect(toggle.getAttribute('aria-label')).toBe('Abspielen');
+    fireEvent.click(toggle);
+    expect(media.play).toHaveBeenCalledTimes(2);
+    expect(toggle.getAttribute('aria-label')).toBe('Anhalten');
+  });
+
+  it('stops while away from the screen and goes on when back', () => {
+    stubObserver();
+    render(<ClipLoop name="play" clip={CLIP} lines={LINES} label="Clip" />);
+    act(() => observed([{ isIntersecting: true }]));
+    expect(media.play).toHaveBeenCalledTimes(1);
+    act(() => observed([{ isIntersecting: false }]));
+    expect(media.pause).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('clip-play').querySelector('video')).not.toBeNull();
+    act(() => observed([{ isIntersecting: true }]));
+    expect(media.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('with "less motion", once started, the clip can be stopped again', () => {
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    render(<ClipLoop name="play" clip={CLIP} lines={LINES} label="Clip" playLabel="Abspielen" pauseLabel="Anhalten" />);
+    expect(media.play).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('clip-play-toggle')).toBeNull();
+    fireEvent.click(screen.getByTestId('clip-play-play'));
+    expect(media.play).toHaveBeenCalledTimes(1);
+    const toggle = screen.getByTestId('clip-play-toggle');
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.click(toggle);
+    expect(media.pause).toHaveBeenCalled();
+    expect(screen.getByTestId('clip-play-play')).toBeTruthy();
+  });
+
   it('cueAt picks the last cue that has started', () => {
     expect(cueAt([0, 4, 9], 0)).toBe(0);
     expect(cueAt([0, 4, 9], 8.9)).toBe(1);
@@ -82,6 +133,8 @@ describe('the clips and their subtitles', () => {
     for (const [i, code] of LANGUAGES.entries()) {
       const texts = all[i].default;
       expect(texts.clipLabel, code).toBeTruthy();
+      expect(texts.clipPlay, code).toBeTruthy();
+      expect(texts.clipPause, code).toBeTruthy();
       for (const name of CLIP_NAMES) {
         expect(texts.clips[name]?.length, `${code} ${name}`).toBe(en.clips[name].length);
         for (const line of texts.clips[name]) expect(line.trim(), `${code} ${name}`).not.toBe('');

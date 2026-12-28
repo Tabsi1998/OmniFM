@@ -1,37 +1,62 @@
 // OmniFM: a real Discord clip as a silent loop (#433). Like a GIF, but about
 // ten times smaller: muted, round and round, with a still until it plays.
-// The video loads only when it comes near the screen; with "less motion" it
-// stays the still and plays only when asked. The subtitle is text above the
-// picture (not burnt in), in the visitor's language.
+// The video loads only when it comes near the screen and plays only while it
+// is near; a button stops and starts it (WCAG 2.2.2, like the drawn demo).
+// With "less motion" it stays the still and plays only when asked. The
+// subtitle is text above the picture (not burnt in), in the visitor's language.
 import { useEffect, useRef, useState } from 'react';
-import { Play } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import { cueAt } from './clips.js';
 
-export default function ClipLoop({ name, clip, lines = [], label = '', playLabel = '' }) {
+function prefersLessMotion() {
+  try {
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
+  } catch {
+    return false;
+  }
+}
+
+export default function ClipLoop({ name, clip, lines = [], label = '', playLabel = '', pauseLabel = '' }) {
   const box = useRef(null);
   const video = useRef(null);
-  const [near, setNear] = useState(() => typeof IntersectionObserver !== 'function');
-  const [still] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [playing, setPlaying] = useState(false);
+  const watching = typeof IntersectionObserver === 'function';
+  // near: the video is loaded (stays so); inView: it is near the screen now.
+  const [near, setNear] = useState(!watching);
+  const [inView, setInView] = useState(!watching);
+  const [still] = useState(prefersLessMotion);
+  const [paused, setPaused] = useState(still);
   const [line, setLine] = useState(0);
+  const toggle = useRef(null);
+  const [focusToggle, setFocusToggle] = useState(false);
 
   useEffect(() => {
     const element = box.current;
-    if (near || !element) return undefined;
+    if (!watching || !element) return undefined;
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        setNear(true);
-        observer.disconnect();
-      }
+      setInView(entry.isIntersecting);
+      if (entry.isIntersecting) setNear(true);
     }, { rootMargin: '300px 0px' });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [near]);
+  }, [watching]);
+
+  // Off screen or paused, the video stops decoding; back in view it goes on.
+  useEffect(() => {
+    const element = video.current;
+    if (!near || !element) return;
+    if (inView && !paused) element.play?.()?.catch?.(() => {});
+    else element.pause?.();
+  }, [near, inView, paused]);
+
+  // The big "play" button of "less motion" goes away on click; the focus moves
+  // to the small button that stops the clip again.
+  useEffect(() => {
+    if (focusToggle && !paused) toggle.current?.focus?.();
+  }, [focusToggle, paused]);
 
   const base = `/clips/${name}`;
   const ratio = `${clip.width} / ${clip.height}`;
-  const play = () => { setPlaying(true); video.current?.play?.()?.catch?.(() => {}); };
+  const toggleText = paused ? (playLabel || 'Play') : (pauseLabel || 'Pause');
 
   return (
     <figure ref={box} data-testid={`clip-${name}`} style={{ margin: 0 }}>
@@ -60,12 +85,25 @@ export default function ClipLoop({ name, clip, lines = [], label = '', playLabel
             <source src={`${base}.mp4`} type="video/mp4" />
           </video>
         ) : null}
-        {near && still && !playing ? (
+        {near && still && paused ? (
           // The button has its own visible words; the video's label stays the
           // only description of the clip, so a screen reader says it once.
-          <button type="button" onClick={play} data-testid={`clip-${name}-play`} style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', alignContent: 'center', gap: 8, background: 'rgba(0,0,0,0.35)', border: 'none', cursor: 'pointer', color: '#fff', fontSize: 15, fontWeight: 700 }}>
+          <button type="button" onClick={() => { setFocusToggle(true); setPaused(false); }} data-testid={`clip-${name}-play`} style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', alignContent: 'center', gap: 8, background: 'rgba(0,0,0,0.35)', border: 'none', cursor: 'pointer', color: '#fff', fontSize: 15, fontWeight: 700 }}>
             <Play size={40} color="#fff" aria-hidden="true" />
             <span>{playLabel || 'Play'}</span>
+          </button>
+        ) : null}
+        {near && !(still && paused) ? (
+          <button
+            ref={toggle}
+            type="button"
+            onClick={() => setPaused((value) => !value)}
+            data-testid={`clip-${name}-toggle`}
+            aria-label={toggleText}
+            title={toggleText}
+            style={{ position: 'absolute', right: 10, bottom: 10, width: 32, height: 32, borderRadius: '50%', border: '1px solid #2a3450', background: 'rgba(0,0,0,0.55)', color: '#E4E4E7', display: 'grid', placeItems: 'center', cursor: 'pointer' }}
+          >
+            {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
           </button>
         ) : null}
       </div>

@@ -39,6 +39,7 @@ const guide = {
   ],
   clipLabel: 'Clip da Discord, senza audio',
   clipPlay: 'Riproduci',
+  clipPause: 'Pausa',
   // The subtitle lines of the real Discord clips (#433), one per cue in demo/clips.js.
   clips: {
     commander: ['Su omnifm.xyz, clicca «Invita il commander».', 'Si apre Discord: scegli il tuo server e premi «Continue».', 'Premi «Authorize».', 'OmniFM DJ compare nell’elenco dei membri.'],

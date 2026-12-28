@@ -39,6 +39,7 @@ const guide = {
   ],
   clipLabel: 'Discord’dan klip, sessiz',
   clipPlay: 'Oynat',
+  clipPause: 'Duraklat',
   // The subtitle lines of the real Discord clips (#433), one per cue in demo/clips.js.
   clips: {
     commander: ['omnifm.xyz’de „Commander’ı davet et”e tıkla.', 'Discord açılır: sunucunu seç ve „Continue”a bas.', '„Authorize”a bas.', 'OmniFM DJ artık üye listesinde.'],
