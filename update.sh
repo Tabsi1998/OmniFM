@@ -429,8 +429,8 @@ log "Duenne alte Backups aus..."
 {
   node "$ROOT/scripts/rotate-backups.mjs" --env-file "$ROOT/backend/.env" \
     "$ROOT/.update-backups/mongodb" "$ROOT/.update-backups/runtime-data" \
-    && node "$ROOT/scripts/rotate-backups.mjs" --snapshots --keep-newest --env-file "$ROOT/backend/.env" \
-      "$ROOT/.update-backups/config" \
+    && node "$ROOT/scripts/rotate-backups.mjs" --snapshots --keep-newest --keys-for "$ROOT/.update-backups/mongodb" \
+      --env-file "$ROOT/backend/.env" "$ROOT/.update-backups/config" \
     && node "$ROOT/scripts/rotate-backups.mjs" --snapshots --env-file "$ROOT/backend/.env" \
       "$ROOT/.update-backups/runtime-root"
 } || log "WARNUNG: Alte Backups konnten nicht ausgeduennt werden; das Update selbst ist fertig."

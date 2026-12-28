@@ -56,7 +56,7 @@ restore_check_due() {
 
 # The env snapshots and old runtime files update.sh keeps (#525).
 thin_update_snapshots() {
-  "$NODE_BIN" "$ROOT/scripts/rotate-backups.mjs" --snapshots --keep-newest "$BACKUPS/config" \
+  "$NODE_BIN" "$ROOT/scripts/rotate-backups.mjs" --snapshots --keep-newest --keys-for "$BACKUPS/mongodb" "$BACKUPS/config" \
     && "$NODE_BIN" "$ROOT/scripts/rotate-backups.mjs" --snapshots "$BACKUPS/runtime-root"
 }
 

@@ -33,7 +33,10 @@ const PRIVACY = {
   hosting: { provider: '', location: 'Österreich | EU' },
   authority: {},
   features: { smtpEnabled: false, localeStorageKey: 'omnifm.web.locale' },
-  retention: { logDays: 14, songHistoryEnabled: true, songHistoryMaxPerGuild: 100 },
+  retention: {
+    logDays: 14, songHistoryEnabled: true, songHistoryMaxPerGuild: 100,
+    backupDailyDays: 7, backupWeeklyWeeks: 4, backupMonthlyMonths: 3, updateBackupMaxDays: 30,
+  },
   missingCoreFields: ['contactPhone'],
 };
 
@@ -106,6 +109,11 @@ describe('legal pages', () => {
     // Art. 13 (1)(c) and (2)(e)/(f): consent as a legal basis, voluntary data, no automated decisions.
     expect(document.getElementById('privacy-basis').textContent).toContain('Art. 6 Abs. 1 lit. a DSGVO');
     expect(document.getElementById('privacy-voluntary').textContent).toContain('Art. 22 DSGVO');
+    // Art. 13 (2)(a): the backups and how long they keep deleted data, with the operator's periods (#525).
+    const backups = document.getElementById('privacy-backups').textContent;
+    for (const period of ['letzten 7 Tage', 'für 4 Wochen', 'für 3 Monate', 'höchstens 30 Tage', 'höchstens etwa 3 Monate']) {
+      expect(backups).toContain(period);
+    }
     expect(text).toContain('Österreich | EU');
     expect(screen.getByTestId('legal-facts').textContent).not.toContain('Hosting-Anbieter');
     for (const phrase of OPERATOR_ONLY) expect(text).not.toContain(phrase);

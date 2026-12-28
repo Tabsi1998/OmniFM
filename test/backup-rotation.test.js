@@ -9,6 +9,7 @@ import {
   rotateDirectory,
   rotateSnapshots,
   selectBackupsToKeep,
+  selectKeySnapshotsToKeep,
   selectSnapshotsToKeep,
   snapshotRetentionFromEnv,
   weekKey,
@@ -130,4 +131,34 @@ test("the env file of the server sets the counts", (t) => {
   fs.writeFileSync(file, "# comment\nOMNIFM_UPDATE_BACKUP_KEEP=2\nexport OMNIFM_BACKUP_KEEP_DAILY=\"7\"\n\nBROKEN LINE\n");
   assert.deepEqual(readEnvFile(file), { OMNIFM_UPDATE_BACKUP_KEEP: "2", OMNIFM_BACKUP_KEEP_DAILY: "7" });
   assert.deepEqual(readEnvFile(path.join(directory, "missing")), {});
+});
+
+test("the env snapshot from before a key change stays while an older database archive needs its key", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "omnifm-keys-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const config = path.join(root, "config");
+  const mongodb = path.join(root, "mongodb");
+  const stamp = (file, days) => {
+    const time = new Date(NOW - days * DAY);
+    fs.utimesSync(file, time, time);
+  };
+  fs.mkdirSync(mongodb, { recursive: true });
+  const archive = path.join(mongodb, "mongodb-omnifm-old.archive.gz");
+  fs.writeFileSync(archive, "x");
+  stamp(archive, 150);
+  // A key change 120 days ago, then five updates.
+  for (const [name, days] of [["k-vor-schluesselwechsel", 120], ["k-neuer-schluessel", 120], ["u1", 5], ["u2", 4], ["u3", 3], ["u4", 2], ["u5", 1]]) {
+    fs.mkdirSync(path.join(config, name), { recursive: true });
+    stamp(path.join(config, name), days);
+  }
+  const retention = { keep: 5, maxDays: 90 };
+
+  const withKeys = rotateSnapshots(config, { dryRun: true, now: NOW, retention, keepNewest: true, keysFor: mongodb });
+  assert.deepEqual(withKeys.removed, ["k-neuer-schluessel"], "only the old key opens the archive from 150 days ago");
+
+  fs.rmSync(archive);
+  const without = rotateSnapshots(config, { dryRun: true, now: NOW, retention, keepNewest: true, keysFor: mongodb });
+  assert.deepEqual(without.removed.sort(), ["k-neuer-schluessel", "k-vor-schluesselwechsel"], "no older archive, no reason to keep it");
+
+  assert.deepEqual([...selectKeySnapshotsToKeep([{ name: "a-vor-schluesselwechsel", time: NOW }], [])], []);
 });

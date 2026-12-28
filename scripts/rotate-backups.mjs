@@ -12,9 +12,11 @@
 // the old runtime files under runtime-root/ – follow a simpler rule: the newest
 // OMNIFM_UPDATE_BACKUP_KEEP (5), none older than OMNIFM_UPDATE_BACKUP_MAX_DAYS
 // (90). The newest config snapshot always stays: it holds no personal data,
-// only the env file with the keys.
+// only the env file with the keys. With --keys-for <mongodb dir> a snapshot
+// taken before a key change (`*-vor-schluesselwechsel`) stays as long as that
+// directory holds an archive from before it: only the old key opens it.
 //
-//   node scripts/rotate-backups.mjs --snapshots <dir> [--keep-newest] [--dry-run]
+//   node scripts/rotate-backups.mjs --snapshots <dir> [--keep-newest] [--keys-for <dir>] [--dry-run]
 //
 // --env-file <file> reads these settings from an env file (update.sh passes
 // backend/.env; the timer gets it from systemd).
@@ -128,10 +130,29 @@ export function selectSnapshotsToKeep(entries, { keep, maxDays }, { now = Date.n
   return kept;
 }
 
+const OLD_KEY_SNAPSHOT = /-vor-schluesselwechsel$/;
+
+/**
+ * The config snapshots that still hold the key of an archive: one taken
+ * before a key change stays while an archive (`archiveTimes`) is older.
+ */
+export function selectKeySnapshotsToKeep(entries, archiveTimes) {
+  const oldest = Math.min(...archiveTimes);
+  return new Set(entries.filter(({ name, time }) => OLD_KEY_SNAPSHOT.test(name) && oldest <= time).map(({ name }) => name));
+}
+
+function archiveTimes(directory) {
+  if (!directory || !fs.existsSync(directory)) return [];
+  return fs.readdirSync(directory)
+    .filter((name) => ARCHIVE.test(name))
+    .map((name) => fs.statSync(path.join(directory, name)).mtimeMs);
+}
+
 export function rotateSnapshots(directory, {
   dryRun = false,
   retention = snapshotRetentionFromEnv(),
   keepNewest = false,
+  keysFor = "",
   now = Date.now(),
 } = {}) {
   if (!fs.existsSync(directory)) return { kept: [], removed: [] };
@@ -140,6 +161,7 @@ export function rotateSnapshots(directory, {
     .filter((name) => !name.startsWith("."))
     .map((name) => ({ name, time: fs.statSync(path.join(directory, name)).mtimeMs }));
   const keep = selectSnapshotsToKeep(entries, retention, { now, keepNewest });
+  for (const name of selectKeySnapshotsToKeep(entries, archiveTimes(keysFor))) keep.add(name);
   const removed = entries.filter(({ name }) => !keep.has(name)).map(({ name }) => name);
   if (!dryRun) {
     for (const name of removed) fs.rmSync(path.join(directory, name), { recursive: true, force: true });
@@ -152,18 +174,26 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const dryRun = args.includes("--dry-run");
   const snapshots = args.includes("--snapshots");
   const keepNewest = args.includes("--keep-newest");
-  const envFileIndex = args.indexOf("--env-file");
-  const envFile = envFileIndex >= 0 ? args[envFileIndex + 1] : "";
-  const directories = args.filter((arg, index) => !arg.startsWith("--") && (envFileIndex < 0 || index !== envFileIndex + 1));
+  // Options that take a value: the argument after them is not a directory.
+  const values = new Set();
+  const option = (name) => {
+    const index = args.indexOf(name);
+    if (index < 0) return "";
+    values.add(index + 1);
+    return args[index + 1] ?? "";
+  };
+  const envFile = option("--env-file");
+  const keysFor = option("--keys-for");
+  const directories = args.filter((arg, index) => !arg.startsWith("--") && !values.has(index));
   if (directories.length === 0) {
-    console.error("Usage: node scripts/rotate-backups.mjs [--snapshots [--keep-newest]] [--env-file <file>] <dir> [<dir> ...] [--dry-run]");
+    console.error("Usage: node scripts/rotate-backups.mjs [--snapshots [--keep-newest] [--keys-for <dir>]] [--env-file <file>] <dir> [<dir> ...] [--dry-run]");
     process.exit(2);
   }
   // A variable that is already set wins over the file.
   const env = { ...readEnvFile(envFile), ...process.env };
   for (const directory of directories) {
     const { kept, removed } = snapshots
-      ? rotateSnapshots(directory, { dryRun, keepNewest, retention: snapshotRetentionFromEnv(env) })
+      ? rotateSnapshots(directory, { dryRun, keepNewest, keysFor, retention: snapshotRetentionFromEnv(env) })
       : rotateDirectory(directory, { dryRun, retention: retentionFromEnv(env) });
     console.log(`[OK] ${directory}: ${kept.length} kept, ${removed.length} ${dryRun ? "would be removed" : "removed"}`);
     for (const name of removed) console.log(`  - ${name}`);
