@@ -15,6 +15,11 @@ steht in `scripts/release.mjs`.
   Server. Wird OmniFM innerhalb der 30 Tage wieder eingeladen, bleibt sie
   aus. Abschalten für alle Server weiter mit `ONBOARDING_MESSAGE_ENABLED=0`.
   (#637)
+- **Sender-Vorschläge mit Zeitgrenze:** `/sender-vorschlagen` nimmt je
+  Person höchstens 5 Versuche in 24 Stunden an, auch fehlgeschlagene, und
+  sagt, ab wann der nächste geht. Wer schon 3 Vorschläge in der Prüfung hat,
+  bekommt das vor dem Stream-Test gesagt. Eine abgewiesene Einreichung
+  startet keinen Stream-Test mehr. (#636)
 
 ### Behoben
 
