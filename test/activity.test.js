@@ -113,6 +113,7 @@ test("what plays in the channel, only for someone in that channel", async () => 
     stationKey: "groovesalad",
     stationName: "Groove Salad",
     recovering: false,
+    paused: false,
     song: "Air - La Femme d'Argent",
     volume: null,
     logoUrl: "/api/image/station/groovesalad",

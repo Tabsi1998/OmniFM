@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // request on to omnifm.xyz (URL mappings /api, /assets and / -> /activity),
 // so all addresses here are relative. German or English, like the bot.
 // Part 2: a volume slider per bot, under the /setvolume rule of /perm.
+// Part 3: pause, resume and stop per bot, under the /pause, /resume and /stop rules.
 
 const german = /^de\b/i.test(typeof navigator === 'undefined' ? '' : navigator.language || '');
 const say = (de, en) => (german ? de : en);
@@ -32,6 +33,8 @@ const MESSAGES = {
   not_configured: () => say('Die Activity ist bei OmniFM noch nicht eingerichtet.', 'The Activity is not set up at OmniFM yet.'),
   not_allowed: () => say('Du darfst die Lautstärke hier nicht ändern: Eine Rollenregel von /perm erlaubt es dir nicht.', 'You may not change the volume here: a /perm role rule does not allow it.'),
   no_stream: () => say('Dieser Bot spielt hier gerade nicht mehr.', 'This bot is not playing here anymore.'),
+  control_not_allowed: () => say('Du darfst das hier nicht: Eine Rollenregel von /perm erlaubt es dir nicht.', 'You may not do that here: a /perm role rule does not allow it.'),
+  control_failed: () => say('Das ließ sich gerade nicht ausführen. Versuch es gleich noch einmal.', 'That could not be done right now. Try again in a moment.'),
   volume_failed: () => say('Die Lautstärke ließ sich gerade nicht ändern. Versuch es gleich noch einmal.', 'The volume could not be changed right now. Try again in a moment.'),
   discord_refused: () => say('Discord hat die Anmeldung nicht bestätigt. Bitte die Activity neu starten.', 'Discord did not confirm the sign-in. Please restart the Activity.'),
 };
@@ -87,7 +90,27 @@ function Volume({ stream, onSet }) {
   );
 }
 
-function Stream({ stream, onSetVolume }) {
+function Controls({ stream, onControl }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (action) => {
+    setBusy(true);
+    await onControl(stream.botId, action);
+    setBusy(false);
+  };
+  const toggle = stream.paused ? 'resume' : 'pause';
+  return (
+    <div className="act-controls">
+      <button type="button" className="act-button" disabled={busy} data-testid="activity-toggle" onClick={() => run(toggle)}>
+        {stream.paused ? say('▶ Weiter', '▶ Resume') : say('⏸ Pause', '⏸ Pause')}
+      </button>
+      <button type="button" className="act-button act-button-stop" disabled={busy} data-testid="activity-stop" onClick={() => run('stop')}>
+        {say('⏹ Stopp', '⏹ Stop')}
+      </button>
+    </div>
+  );
+}
+
+function Stream({ stream, onSetVolume, onControl }) {
   const [broken, setBroken] = useState(false);
   return (
     <section className="act-stream" data-testid="activity-stream">
@@ -95,11 +118,12 @@ function Stream({ stream, onSetVolume }) {
         ? <img className="act-logo" src={stream.logoUrl} alt="" onError={() => setBroken(true)} />
         : <Initial name={stream.stationName} />}
       <div className="act-stream-text">
-        <div className="act-label">{stream.recovering ? say('Verbindet neu …', 'Reconnecting …') : say('Läuft gerade', 'Now playing')}</div>
+        <div className="act-label">{stream.recovering ? say('Verbindet neu …', 'Reconnecting …') : stream.paused ? say('Pausiert', 'Paused') : say('Läuft gerade', 'Now playing')}</div>
         <h1 className="act-station">{stream.stationName || say('Unbekannter Sender', 'Unknown station')}</h1>
         <p className="act-song" data-testid="activity-song">{stream.song || say('Kein Songtitel vom Sender', 'No song title from the station')}</p>
         <p className="act-bot">{stream.botName}</p>
         {stream.botId && Number.isInteger(stream.volume) ? <Volume stream={stream} onSet={onSetVolume} /> : null}
+        {stream.botId ? <Controls stream={stream} onControl={onControl} /> : null}
       </div>
     </section>
   );
@@ -212,6 +236,32 @@ export default function ActivityApp({ loadSdk = loadDiscordSdk }) {
     }
   }, []);
 
+  const control = useCallback(async (botId, action) => {
+    const where = place.current;
+    if (!where) return false;
+    try {
+      await api('/api/activity/control', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${where.session}` },
+        body: JSON.stringify({ guildId: where.guildId, channelId: where.channelId, botId, action }),
+      });
+      // Shown at once; the next load brings what the bot reports.
+      setNow((current) => {
+        if (!current) return current;
+        const streams = action === 'stop'
+          ? current.streams.filter((stream) => stream.botId !== botId)
+          : current.streams.map((stream) => (stream.botId === botId ? { ...stream, paused: action === 'pause' } : stream));
+        return { ...current, streams };
+      });
+      setProblem('');
+      return true;
+    } catch (err) {
+      setProblem(err?.message === 'not_allowed' ? MESSAGES.control_not_allowed() : messageFor(err));
+      if (err.status === 401) setAttempt((value) => value + 1);
+      return false;
+    }
+  }, []);
+
   if (phase === 'outside') {
     return (
       <main className="act-page act-outside" data-testid="activity-outside">
@@ -234,7 +284,7 @@ export default function ActivityApp({ loadSdk = loadDiscordSdk }) {
       {now ? (
         <>
           {now.streams.length
-            ? now.streams.map((stream) => <Stream key={`${stream.botName}-${stream.stationKey}`} stream={stream} onSetVolume={setVolume} />)
+            ? now.streams.map((stream) => <Stream key={`${stream.botName}-${stream.stationKey}`} stream={stream} onSetVolume={setVolume} onControl={control} />)
             : <p className="act-note" data-testid="activity-silent">{say('In diesem Kanal spielt OmniFM gerade nichts. Starte einen Sender mit /play.', 'OmniFM is not playing in this channel right now. Start a station with /play.')}</p>}
           <Listeners listeners={now.listeners || []} />
         </>

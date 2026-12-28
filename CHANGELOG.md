@@ -10,6 +10,10 @@ steht in `scripts/release.mjs`.
 
 ### Neu
 
+- **Pause, Weiter und Stopp in der Discord Activity:** Wer im Sprachkanal ist,
+  pausiert, setzt fort oder stoppt in der OmniFM-Activity den Bot, der dort
+  spielt. Es gelten dieselben `/perm`-Regeln wie für `/pause`, `/resume` und
+  `/stop`; die Activity zeigt, wenn ein Bot pausiert ist. (Teil 3 von #308)
 - **Lautstärke in der Discord Activity:** Wer im Sprachkanal ist, stellt in
   der OmniFM-Activity die Lautstärke des Bots, der dort spielt, mit einem
   Regler. Es gilt dieselbe `/perm`-Regel wie für `/setvolume`; ein Bot in
