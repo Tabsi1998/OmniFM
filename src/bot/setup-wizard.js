@@ -137,8 +137,8 @@ function linkButton(label, url) {
 }
 
 /**
- * The public welcome after the invite: what OmniFM is, the three steps, and
- * the button that opens the private setup.
+ * The public welcome after the invite: what OmniFM is, the three steps, the
+ * main commands, and the button that opens the private setup.
  * @param {{ t: (de: string, en: string, params?: Record<string, unknown>) => string, guildName?: string, urls?: { dashboard?: string, guide?: string, support?: string, permissionsHelp?: string }, applicationId?: string | null }} input
  */
 export function buildWelcomePayload({ t, guildName = "", urls = {}, applicationId = null }) {
@@ -167,6 +167,9 @@ export function buildWelcomePayload({ t, guildName = "", urls = {}, applicationI
       : "",
     body: [
       ui.text(`${t("In drei Schritten läuft euer Radio – ganz ohne Befehle:", "Three steps and your radio runs, no commands needed:")}\n${steps}`),
+      ui.text(t("Wichtigste Befehle: {commands}", "Main commands: {commands}", {
+        commands: "`/play` · `/stop` · `/setup` · `/help`",
+      })),
       ui.text(ui.subtext(t(
         "Die Einrichtung startet, wer auf dem Server das Recht „Server verwalten“ hat.",
         "Anyone with the “Manage Server” permission can start the setup."

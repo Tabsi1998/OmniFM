@@ -12,12 +12,33 @@ steht in `scripts/release.mjs`.
 
 - **Echte Discord-Clips vorbereitet:** Die Seite „Erste Schritte“ und das
   How-To auf der Startseite können zu jedem Schritt einen echten Clip aus
-  Discord zeigen, der `/setup`-Clip steht beim Schritt „Radio starten“: stumm, als Schleife,
-  mit Standbild, geladen erst beim Hinscrollen und mit Untertiteln als Text
-  in allen neun Sprachen. `scripts/prepare-discord-clips.mjs` schneidet die
-  Aufnahmen zu, entfernt den Ton und hält jede Datei unter 1,5 MB; das
-  Drehbuch steht in `docs/discord-clips.md`. Bis die Clips da sind, bleiben
-  die gezeichneten Demos. (#433)
+  Discord zeigen, der `/setup`-Clip steht beim Schritt „Radio starten“:
+  stumm, als Schleife, mit Standbild, geladen erst beim Hinscrollen und mit
+  Untertiteln als Text in allen neun Sprachen.
+  `scripts/prepare-discord-clips.mjs` schneidet die Aufnahmen zu, entfernt
+  den Ton und hält jede Datei unter 1,5 MB; das Drehbuch steht in
+  `docs/discord-clips.md`. Bis die Clips da sind, bleiben die gezeichneten
+  Demos. (#433)
+- **Wöchentlicher Nutzungsbericht für den Owner:** `GET /api/owner/usage-report`
+  fasst die letzte abgeschlossene Kalenderwoche zusammen: Server neu, entfernt
+  und aktiv, Hörstunden und Sitzungen gegen die Vorwoche, die fünf
+  beliebtesten Sender des Katalogs, die Premium-Nutzung je Plan und die
+  Probemonate getrennt davon (laufend, gestartet, ausgelaufen ohne Abo).
+  `?format=text` liefert denselben Bericht als fertigen Text. Nur Summen,
+  keine Server- oder Nutzernamen; es wird nichts Neues gespeichert. (#638)
+
+### Verbessert
+
+- **Willkommensnachricht nach dem Einladen:** Sie nennt jetzt die wichtigsten
+  Befehle (`/play`, `/stop`, `/setup`, `/help`) und kommt nur einmal je
+  Server. Wird OmniFM innerhalb der 30 Tage wieder eingeladen, bleibt sie
+  aus. Abschalten für alle Server weiter mit `ONBOARDING_MESSAGE_ENABLED=0`.
+  (#637)
+- **Sender-Vorschläge mit Zeitgrenze:** `/sender-vorschlagen` nimmt je
+  Person höchstens 5 Versuche in 24 Stunden an, auch fehlgeschlagene, und
+  sagt, ab wann der nächste geht. Wer schon 3 Vorschläge in der Prüfung hat,
+  bekommt das vor dem Stream-Test gesagt. Eine abgewiesene Einreichung
+  startet keinen Stream-Test mehr. (#636)
 
 ### Behoben
 

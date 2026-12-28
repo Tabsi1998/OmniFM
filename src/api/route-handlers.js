@@ -39,6 +39,7 @@ import { createStationLogoRoutesHandler } from "./routes/station-logo-routes.js"
 import { createImageRoutesHandler } from "./routes/image-routes.js";
 import { createOwnerStatusRoutesHandler } from "./routes/owner-status-routes.js";
 import { createOwnerFunnelRoutesHandler } from "./routes/owner-funnel-routes.js";
+import { createOwnerUsageReportRoutesHandler } from "./routes/owner-usage-report-routes.js";
 import { createOmnifmRadioWebhookHandler, createOwnerRadioRoutesHandler } from "./routes/omnifm-radio-routes.js";
 import { getOmnifmRadioLiveService } from "../services/omnifm-radio-live.js";
 import { getOmnifmRadioDmService } from "../services/omnifm-radio-dm.js";
@@ -346,6 +347,7 @@ export const handleActivityRoutes = createActivityRoutes({ sendJson, methodNotAl
 export const handleOwnerStatusRoutes = createOwnerStatusRoutesHandler({ getService: getOwnerStatusService });
 // Where new servers drop off (#527).
 export const handleOwnerFunnelRoutes = createOwnerFunnelRoutesHandler();
+export const handleOwnerUsageReportRoutes = createOwnerUsageReportRoutesHandler();
 // OmniFM Radio (#592): the AzuraCast webhook and the live state in the console.
 export const handleOmnifmRadioWebhook = createOmnifmRadioWebhookHandler({ getService: getOmnifmRadioLiveService, log });
 // The DMs to server owners (#594): mode and kill switch next to the live state.

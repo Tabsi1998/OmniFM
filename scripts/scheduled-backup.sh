@@ -54,6 +54,12 @@ restore_check_due() {
   [ -n "$(find "$marker" -mtime "+$((RESTORE_CHECK_DAYS - 1))" 2>/dev/null)" ]
 }
 
+# The env snapshots and old runtime files update.sh keeps (#525).
+thin_update_snapshots() {
+  "$NODE_BIN" "$ROOT/scripts/rotate-backups.mjs" --snapshots --keep-newest --keys-for "$BACKUPS/mongodb" "$BACKUPS/config" \
+    && "$NODE_BIN" "$ROOT/scripts/rotate-backups.mjs" --snapshots "$BACKUPS/runtime-root"
+}
+
 echo "[$(stamp)] === OmniFM-Backup startet ==="
 [ -n "$NODE_BIN" ] || { echo "[$(stamp)] FEHLER: node nicht gefunden" >&2; exit 1; }
 
@@ -63,6 +69,7 @@ fi
 run_step "MongoDB sichern" bash "$ROOT/scripts/backup-mongodb.sh" create
 run_step "Alte Backups ausduennen" "$NODE_BIN" "$ROOT/scripts/rotate-backups.mjs" \
   "$BACKUPS/mongodb" "$BACKUPS/runtime-data"
+run_step "Alte Update-Backups ausduennen" thin_update_snapshots
 if [ -n "${OMNIFM_BACKUP_REMOTE:-}" ]; then
   run_step "Kopie ausser Haus ($OMNIFM_BACKUP_REMOTE)" copy_offsite
 fi
