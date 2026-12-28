@@ -27,7 +27,9 @@ export default function ClipLoop({ name, clip, lines = [], label = '', playLabel
   const [paused, setPaused] = useState(still);
   const [line, setLine] = useState(0);
   const toggle = useRef(null);
-  const [focusToggle, setFocusToggle] = useState(false);
+  const bigPlay = useRef(null);
+  // Which button gets the focus after a click removed the one that had it.
+  const [focusNext, setFocusNext] = useState(null);
 
   useEffect(() => {
     const element = box.current;
@@ -48,11 +50,12 @@ export default function ClipLoop({ name, clip, lines = [], label = '', playLabel
     else element.pause?.();
   }, [near, inView, paused]);
 
-  // The big "play" button of "less motion" goes away on click; the focus moves
-  // to the small button that stops the clip again.
+  // With "less motion" the big "play" button and the small one take turns; the
+  // focus goes with the click to the one that is shown now (WCAG 2.4.3).
   useEffect(() => {
-    if (focusToggle && !paused) toggle.current?.focus?.();
-  }, [focusToggle, paused]);
+    if (focusNext === 'toggle' && !paused) toggle.current?.focus?.();
+    if (focusNext === 'play' && paused) bigPlay.current?.focus?.();
+  }, [focusNext, paused]);
 
   const base = `/clips/${name}`;
   const ratio = `${clip.width} / ${clip.height}`;
@@ -88,7 +91,7 @@ export default function ClipLoop({ name, clip, lines = [], label = '', playLabel
         {near && still && paused ? (
           // The button has its own visible words; the video's label stays the
           // only description of the clip, so a screen reader says it once.
-          <button type="button" onClick={() => { setFocusToggle(true); setPaused(false); }} data-testid={`clip-${name}-play`} style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', alignContent: 'center', gap: 8, background: 'rgba(0,0,0,0.35)', border: 'none', cursor: 'pointer', color: '#fff', fontSize: 15, fontWeight: 700 }}>
+          <button ref={bigPlay} type="button" onClick={() => { setFocusNext('toggle'); setPaused(false); }} data-testid={`clip-${name}-play`} style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', alignContent: 'center', gap: 8, background: 'rgba(0,0,0,0.35)', border: 'none', cursor: 'pointer', color: '#fff', fontSize: 15, fontWeight: 700 }}>
             <Play size={40} color="#fff" aria-hidden="true" />
             <span>{playLabel || 'Play'}</span>
           </button>
@@ -97,7 +100,10 @@ export default function ClipLoop({ name, clip, lines = [], label = '', playLabel
           <button
             ref={toggle}
             type="button"
-            onClick={() => setPaused((value) => !value)}
+            onClick={() => {
+              if (still && !paused) setFocusNext('play');
+              setPaused(!paused);
+            }}
             data-testid={`clip-${name}-toggle`}
             aria-label={toggleText}
             title={toggleText}

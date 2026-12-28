@@ -116,7 +116,10 @@ describe('ClipLoop', () => {
     expect(document.activeElement).toBe(toggle);
     fireEvent.click(toggle);
     expect(media.pause).toHaveBeenCalled();
-    expect(screen.getByTestId('clip-play-play')).toBeTruthy();
+    const play = screen.getByTestId('clip-play-play');
+    expect(document.activeElement).toBe(play);
+    fireEvent.click(play);
+    expect(document.activeElement).toBe(screen.getByTestId('clip-play-toggle'));
   });
 
   it('cueAt picks the last cue that has started', () => {
