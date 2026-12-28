@@ -158,7 +158,13 @@ Bei Updates bleiben `backend/.env`, `frontend/.env` und alle MongoDB-Daten unver
 Pull legt `update.sh` zusätzlich Sicherungen der Env-Dateien, der dateibasierten Runtime-Daten und
 der vollständigen OmniFM-MongoDB unter `.update-backups/` an. Kann der Mongo-Snapshot nicht erstellt
 und als komprimiertes Archiv geprüft werden, bricht das Update vor dem Pull ab und die laufende
-Version bleibt unangetastet. Backups werden nie automatisch gelöscht.
+Version bleibt unangetastet. Alte Backups löschen der
+nächtliche Backup-Timer und jedes Update nach festen Fristen (#525): Datenbank- und Runtime-Archive
+nach 14 Tagen / 8 Wochen / 6 Monaten (`OMNIFM_BACKUP_KEEP_*`), keines älter als 6 × 31 = 186 Tage,
+auch wenn nur Updates sichern oder der Dump monatelang scheitert; Env-Sicherungen und alte
+Runtime-Dateien nach den neuesten 5 Ständen, höchstens 90 Tage (`OMNIFM_UPDATE_BACKUP_*`). Der neueste
+Env-Stand bleibt immer, ebenso der vor einem Schlüsselwechsel, solange es ältere Datenbank-Backups gibt.
+Die Datenschutzerklärung nennt dieselben Fristen.
 Von älteren Deployments automatisch veränderte `package-lock.json`-Dateien werden dort als Patch
 gesichert und auf den letzten Git-Stand zurückgeführt, damit sie den Fast-Forward-Pull nicht blockieren.
 Andere lokale Quellcodeänderungen bleiben unangetastet und stoppen das Update mit einer klaren Meldung.
@@ -175,8 +181,8 @@ Schlüssel sind die Geheimnisse verloren und müssen in der Owner-Konsole neu ei
 Passt der Schlüssel nicht mehr zu den Daten, bricht `start.sh` vor dem Umschalten ab, und die
 laufende Version bleibt. Das Owner-Cockpit zeigt den Stand unter „Geheimnisse“.
 `./update.sh --rotate-key` prüft den Schlüssel, bevor es OmniFM stoppt, und sichert den alten und
-den neuen Schlüssel unter `.update-backups/config/`. Den alten aufheben: ältere MongoDB-Backups
-öffnet nur er. Scheitert der Start nach einem Update, steht das Update trotzdem im Verlauf:
+den neuen Schlüssel unter `.update-backups/config/`. Den alten löscht das Ausdünnen erst, wenn kein
+älteres MongoDB-Backup mehr da ist: Nur er öffnet sie. Scheitert der Start nach einem Update, steht das Update trotzdem im Verlauf:
 `./update.sh --rollback` geht zurück und speichert die Geheimnisse für eine Version vor #284
 vorher wieder im Klartext. Beim ersten Update auf #284 läuft noch das alte `update.sh`, das keinen
 Verlauf schreibt: Scheitert dann der Start, speichert `start.sh` die eben verschlüsselten Geheimnisse
