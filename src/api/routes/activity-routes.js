@@ -4,13 +4,17 @@
 //                              SDK's authenticate, and a session for this Activity (one hour)
 //   GET  /api/activity/now?guildId=&channelId=   what plays in that voice channel and who
 //                              listens there; only for someone in that voice channel right now
+//   POST /api/activity/volume  { guildId, channelId, botId, volume } the volume (0-100) of
+//                              the bot that plays in that voice channel (#308, part 2);
+//                              someone in that channel, under the /setvolume rule of /perm
 // The app is the commander's (the same as the dashboard's login). Sessions
 // live in memory as hashes only; nothing about the person is stored.
 import { createHash, randomBytes } from "node:crypto";
 
 import { log } from "../../lib/logging.js";
 import { stationImagePath } from "../../lib/public-images.js";
-import { collectChannelNowPlaying } from "../helpers/runtime-status.js";
+import { memberMayUseCommand } from "../../lib/member-command-permission.js";
+import { collectChannelNowPlaying, listChannelPlayback } from "../helpers/runtime-status.js";
 
 const API = "https://discord.com/api/v10";
 const SESSION_MS = 60 * 60 * 1000;
@@ -34,10 +38,19 @@ export function isActivityRequest(req, pathname, env = process.env) {
 }
 
 /**
+ * mayUseCommand: whether a member may use a slash command under /perm; tests pass a stand-in.
  * @param {{ sendJson: Function, methodNotAllowed: Function, fetchImpl?: typeof fetch,
- *   now?: () => number, env?: Record<string, string | undefined> }} deps
+ *   now?: () => number, env?: Record<string, string | undefined>,
+ *   mayUseCommand?: (input: { guild: any, member: any, command: string }) => boolean | Promise<boolean> }} deps
  */
-export function createActivityRoutes({ sendJson, methodNotAllowed, fetchImpl = fetch, now = () => Date.now(), env = process.env }) {
+export function createActivityRoutes({
+  sendJson,
+  methodNotAllowed,
+  fetchImpl = fetch,
+  now = () => Date.now(),
+  env = process.env,
+  mayUseCommand = memberMayUseCommand,
+}) {
   /** @type {Map<string, { userId: string, expiresAt: number }>} hash of the session -> who */
   const sessions = new Map();
 
@@ -77,6 +90,28 @@ export function createActivityRoutes({ sendJson, methodNotAllowed, fetchImpl = f
     const userId = String((await me.json())?.id || "");
     if (!SNOWFLAKE.test(userId)) throw new Error("discord_user_missing");
     return { accessToken, userId };
+  }
+
+  /**
+   * The server and the voice channel of a request, only for someone in that
+   * channel right now; otherwise the error was sent and the answer is null.
+   */
+  function presentIn(res, runtimes, session, guildId, channelId) {
+    if (!SNOWFLAKE.test(guildId) || !SNOWFLAKE.test(channelId)) {
+      sendJson(res, 400, { error: "bad_channel" });
+      return null;
+    }
+    const commander = (Array.isArray(runtimes) ? runtimes : []).find((runtime) => runtime?.role === "commander") || null;
+    const guild = commander?.client?.guilds?.cache?.get(guildId) || null;
+    if (!guild) {
+      sendJson(res, 404, { error: "no_guild" });
+      return null;
+    }
+    if (String(guild.voiceStates?.cache?.get(session.userId)?.channelId || "") !== channelId) {
+      sendJson(res, 403, { error: "not_in_channel" });
+      return null;
+    }
+    return { guild, channel: guild.channels?.cache?.get(channelId) || null };
   }
 
   return async function handleActivityRoutes({ req, res, requestUrl, readJsonBody, runtimes = [] }) {
@@ -141,22 +176,10 @@ export function createActivityRoutes({ sendJson, methodNotAllowed, fetchImpl = f
       }
       const guildId = String(requestUrl.searchParams.get("guildId") || "");
       const channelId = String(requestUrl.searchParams.get("channelId") || "");
-      if (!SNOWFLAKE.test(guildId) || !SNOWFLAKE.test(channelId)) {
-        sendJson(res, 400, { error: "bad_channel" });
-        return true;
-      }
-      const commander = (Array.isArray(runtimes) ? runtimes : []).find((runtime) => runtime?.role === "commander") || null;
-      const guild = commander?.client?.guilds?.cache?.get(guildId) || null;
-      if (!guild) {
-        sendJson(res, 404, { error: "no_guild" });
-        return true;
-      }
       // Only someone in this voice channel right now sees what plays there.
-      if (String(guild.voiceStates?.cache?.get(session.userId)?.channelId || "") !== channelId) {
-        sendJson(res, 403, { error: "not_in_channel" });
-        return true;
-      }
-      const channel = guild.channels?.cache?.get(channelId) || null;
+      const place = presentIn(res, runtimes, session, guildId, channelId);
+      if (!place) return true;
+      const { guild, channel } = place;
       const listeners = [];
       for (const member of channel?.members?.values?.() || []) {
         if (member?.user?.bot) continue;
@@ -178,6 +201,61 @@ export function createActivityRoutes({ sendJson, methodNotAllowed, fetchImpl = f
         listeners,
         refreshMs: REFRESH_MS,
       });
+      return true;
+    }
+
+    if (path === "/api/activity/volume") {
+      if (req.method !== "POST") {
+        methodNotAllowed(res, ["POST"]);
+        return true;
+      }
+      const session = sessionOf(req);
+      if (!session) {
+        sendJson(res, 401, { error: "no_session" });
+        return true;
+      }
+      let body;
+      try {
+        body = await readJsonBody({ maxBytes: 1024 });
+      } catch {
+        sendJson(res, 400, { error: "bad_request" });
+        return true;
+      }
+      const volume = body?.volume;
+      if (!Number.isInteger(volume) || volume < 0 || volume > 100) {
+        sendJson(res, 400, { error: "bad_volume" });
+        return true;
+      }
+      const guildId = String(body?.guildId || "");
+      const channelId = String(body?.channelId || "");
+      const place = presentIn(res, runtimes, session, guildId, channelId);
+      if (!place) return true;
+      const { guild } = place;
+      const member = guild.members?.cache?.get(session.userId)
+        || await guild.members?.fetch?.(session.userId).catch(() => null)
+        || null;
+      if (!(await mayUseCommand({ guild, member, command: "setvolume" }))) {
+        sendJson(res, 403, { error: "not_allowed" });
+        return true;
+      }
+      // Only a bot that plays in this very channel; never one elsewhere on the server.
+      // A worker's channel comes from its last status: read it fresh, like /setvolume,
+      // so a bot that just moved is not changed in its new channel.
+      const commander = runtimes.find((runtime) => runtime?.role === "commander");
+      await Promise.resolve(commander?.workerManager?.refreshRemoteStates?.({ force: true })).catch(() => null);
+      const botId = String(body?.botId || "");
+      const target = listChannelPlayback(runtimes, guildId, channelId).find((row) => row.botId === botId) || null;
+      if (!target || typeof target.runtime?.setVolumeInGuild !== "function") {
+        sendJson(res, 404, { error: "no_stream" });
+        return true;
+      }
+      const result = await Promise.resolve(target.runtime.setVolumeInGuild(guildId, volume)).catch((err) => ({ ok: false, error: err?.message || String(err) }));
+      if (!result?.ok) {
+        log("WARN", `[activity] Lautstärke nicht gesetzt: ${result?.error || "unknown"}`);
+        sendJson(res, 502, { error: "volume_failed" });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, botId, volume });
       return true;
     }
 
