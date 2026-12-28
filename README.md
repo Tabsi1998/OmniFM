@@ -160,7 +160,8 @@ der vollständigen OmniFM-MongoDB unter `.update-backups/` an. Kann der Mongo-Sn
 und als komprimiertes Archiv geprüft werden, bricht das Update vor dem Pull ab und die laufende
 Version bleibt unangetastet. Alte Backups löschen der
 nächtliche Backup-Timer und jedes Update nach festen Fristen (#525): Datenbank- und Runtime-Archive
-nach 14 Tagen / 8 Wochen / 6 Monaten (`OMNIFM_BACKUP_KEEP_*`), Env-Sicherungen und alte
+nach 14 Tagen / 8 Wochen / 6 Monaten (`OMNIFM_BACKUP_KEEP_*`), keines älter als 6 × 31 = 186 Tage,
+auch wenn nur Updates sichern oder der Dump monatelang scheitert; Env-Sicherungen und alte
 Runtime-Dateien nach den neuesten 5 Ständen, höchstens 90 Tage (`OMNIFM_UPDATE_BACKUP_*`). Der neueste
 Env-Stand bleibt immer, ebenso der vor einem Schlüsselwechsel, solange es ältere Datenbank-Backups gibt.
 Die Datenschutzerklärung nennt dieselben Fristen.

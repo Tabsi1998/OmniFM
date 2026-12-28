@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // Thins out the backup archives of the nightly omnifm-backup.timer (#259):
 // the newest archive of each of the last 14 days, 8 weeks and 6 months stays,
-// and the three newest always stay. Checksums and dump logs go with their
-// archive.
+// and the three newest stay as well. None stays longer than the longest of the
+// three periods (6 × 31 = 186 days, #525): the buckets only count days, weeks
+// and months that have an archive, so an instance that backs up only on
+// updates, or a timer whose dump fails for months, would otherwise keep old
+// archives without end. Checksums and dump logs go with their archive.
 //
 //   node scripts/rotate-backups.mjs <dir> [<dir> ...] [--dry-run]
 //
@@ -78,13 +81,20 @@ export function weekKey(time) {
   return `${date.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
 }
 
+/** The oldest an archive may get, in days: the longest of the three periods. */
+export function maxArchiveAgeDays({ daily, weekly, monthly }) {
+  return Math.max(1, daily, weekly * 7, monthly * 31);
+}
+
 /**
  * Which archives to keep. `entries` are { name, time } with time in ms.
  * Per bucket (day, ISO week, month) the newest archive counts; the newest
- * `count` buckets of each kind are kept.
+ * `count` buckets of each kind are kept. Archives older than
+ * maxArchiveAgeDays never stay, not even the three newest.
  */
-export function selectBackupsToKeep(entries, retention = retentionFromEnv()) {
-  const newestFirst = [...entries].sort((a, b) => b.time - a.time);
+export function selectBackupsToKeep(entries, retention = retentionFromEnv(), { now = Date.now() } = {}) {
+  const cutoff = now - maxArchiveAgeDays(retention) * 86400000;
+  const newestFirst = entries.filter((entry) => entry.time >= cutoff).sort((a, b) => b.time - a.time);
   const keep = new Set(newestFirst.slice(0, ALWAYS_KEEP).map((entry) => entry.name));
   for (const [count, key] of [[retention.daily, dayKey], [retention.weekly, weekKey], [retention.monthly, monthKey]]) {
     const seen = new Set();
@@ -99,12 +109,12 @@ export function selectBackupsToKeep(entries, retention = retentionFromEnv()) {
   return keep;
 }
 
-export function rotateDirectory(directory, { dryRun = false, retention = retentionFromEnv() } = {}) {
+export function rotateDirectory(directory, { dryRun = false, retention = retentionFromEnv(), now = Date.now() } = {}) {
   if (!fs.existsSync(directory)) return { kept: [], removed: [] };
   const entries = fs.readdirSync(directory)
     .filter((name) => ARCHIVE.test(name))
     .map((name) => ({ name, time: fs.statSync(path.join(directory, name)).mtimeMs }));
-  const keep = selectBackupsToKeep(entries, retention);
+  const keep = selectBackupsToKeep(entries, retention, { now });
   const removed = [];
   for (const { name } of entries) {
     if (keep.has(name)) continue;
