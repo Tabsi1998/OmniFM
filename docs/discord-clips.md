@@ -9,7 +9,9 @@ die Clips selbst auf. Danach braucht es nur noch das Skript und einen Eintrag.
 
 - Testserver „OmniFM Demo“ mit dem Text-Kanal `#radio` und dem Sprachkanal
   `🔊 Radio`, ohne andere Leute.
-- Discord auf Englisch, dunkles Design, Zoom 100 %, Status „Nicht stören“.
+- Discord auf Englisch, dunkles Design, Zoom 100 %, Status „Do Not Disturb“.
+  Die Untertitel nennen die Discord-Knöpfe englisch („Continue“, „Authorize“),
+  so wie sie in der Aufnahme stehen.
 - Keine privaten Infos im Bild. Andere Server in der Serverleiste stören
   nicht, das Skript schneidet auf den Chat-Bereich zu.
 - Aufnahme mit Win+Alt+R (Xbox Game Bar) oder OBS, 1920 × 1080, 30 Bilder
@@ -19,13 +21,13 @@ die Clips selbst auf. Danach braucht es nur noch das Skript und einen Eintrag.
 **Clips** (je 10–25 Sekunden, ohne Schnitt)
 
 1. `commander.mp4`: Auf omnifm.xyz „Commander einladen“ → Server
-   „OmniFM Demo“ wählen → „Weiter“ → „Autorisieren“ → OmniFM DJ erscheint in
+   „OmniFM Demo“ wählen → „Continue“ → „Authorize“ → OmniFM DJ erscheint in
    der Mitgliederliste.
 2. `worker.mp4`: In `#radio` `/invite`, Enter → „OmniFM 1“ einladen →
-   autorisieren → OmniFM 1 erscheint.
+   „Authorize“ → OmniFM 1 erscheint.
 3. `play.mp4`: Dem Sprachkanal beitreten → `/play`, dann `lofi` → einen
    Vorschlag wählen, Enter → das Panel erscheint; drei Sekunden stehen lassen.
-4. `panel.mp4`: Pause, dann Weiter, dann ein Favoriten-Knopf; einmal den
+4. `panel.mp4`: „Pause“, dann „Resume“, dann ein Favoriten-Knopf; einmal den
    Sender-Browser öffnen.
 5. `setup.mp4` (freiwillig): `/setup` und durch die drei Schritte klicken.
 
@@ -42,7 +44,8 @@ Die Dateien in einen Ordner außerhalb des Repos legen, z. B.
 
    `--crop` ist `Breite:Höhe:x:y` des Chat-Bereichs in der Aufnahme. Das
    Skript schreibt `frontend/public/clips/<name>.mp4`, `.webm` und `.jpg`
-   (Standbild), ohne Ton und je unter 1,5 MB.
+   (Standbild), ohne Ton, ohne die Metadaten und Kapitel der Aufnahme
+   (Titel, Kommentar, Datum, Gerät) und je unter 1,5 MB.
 2. Jeden Clip und jedes Standbild ansehen: keine Namen, Nachrichten oder
    fremden Server im Bild.
 3. Den Eintrag, den das Skript ausgibt, in `CLIPS` in
