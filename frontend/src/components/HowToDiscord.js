@@ -2,7 +2,7 @@ import { useI18n } from '../i18n.js';
 import { resolvePrimaryInviteUrl } from '../lib/invite.js';
 import { buildPageHref } from '../lib/pageRouting.js';
 import { ArrowRight, Sparkles } from 'lucide-react';
-import LiveDemo from './demo/LiveDemo.js';
+import StepPicture from './demo/StepPicture.js';
 
 const css = `
 .htd-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:26px; }
@@ -43,10 +43,10 @@ export default function HowToDiscord({ bots = [] }) {
           <p style={{ color: '#94a3b8', fontSize: 16, lineHeight: 1.6 }}>{s.subtitle}</p>
         </div>
 
-        {/* Each step as a live demo of what happens in Discord (#431). */}
+        {/* Each step as a real Discord clip (#433), or its live demo until the clip is there (#431). */}
         <div className="htd-grid">
           <StepShell step={s.steps[0]}>
-            <LiveDemo scene="commander" />
+            <StepPicture scene="commander" />
             <a
               href={inviteUrl}
               target={inviteUrl.startsWith('http') ? '_blank' : undefined}
@@ -56,10 +56,10 @@ export default function HowToDiscord({ bots = [] }) {
             >{s.addServer}</a>
           </StepShell>
           <StepShell step={s.steps[1]}>
-            <LiveDemo scene="worker" />
+            <StepPicture scene="worker" />
           </StepShell>
           <StepShell step={s.steps[2]}>
-            <LiveDemo scene="play" />
+            <StepPicture scene="play" />
           </StepShell>
         </div>
 

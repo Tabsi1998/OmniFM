@@ -14,6 +14,16 @@ steht in `scripts/release.mjs`.
   pausiert, setzt fort oder stoppt in der OmniFM-Activity den Bot, der dort
   spielt. Es gelten dieselben `/perm`-Regeln wie für `/pause`, `/resume` und
   `/stop`; die Activity zeigt, wenn ein Bot pausiert ist. (Teil 3 von #308)
+- **Echte Discord-Clips vorbereitet:** Die Seite „Erste Schritte“ und das
+  How-To auf der Startseite können zu jedem Schritt einen echten Clip aus
+  Discord zeigen, der `/setup`-Clip steht beim Schritt „Radio starten“:
+  stumm, als Schleife, mit Standbild, geladen erst beim Hinscrollen, mit
+  einem Knopf zum Anhalten, nur im Blick abgespielt und mit Untertiteln als
+  Text in allen neun Sprachen.
+  `scripts/prepare-discord-clips.mjs` schneidet die Aufnahmen zu, entfernt
+  den Ton und hält jede Datei unter 1,5 MB; das Drehbuch steht in
+  `docs/discord-clips.md`. Bis die Clips da sind, bleiben die gezeichneten
+  Demos. (#433)
 - **Lautstärke in der Discord Activity:** Wer im Sprachkanal ist, stellt in
   der OmniFM-Activity die Lautstärke des Bots, der dort spielt, mit einem
   Regler. Es gilt dieselbe `/perm`-Regel wie für `/setvolume`; ein Bot in
