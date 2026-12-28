@@ -787,6 +787,7 @@
   "This stream is not sending readable track data right now.": "Esta transmissão não está enviando dados de faixa legíveis agora.",
   "This view has expired. Open it again with the command.": "Esta visão expirou. Abra de novo com o comando.",
   "Three steps and your radio runs, no commands needed:": "Três passos e seu rádio está no ar, sem comandos:",
+  "Main commands: {commands}": "Comandos principais: {commands}",
   "Time": "Hora",
   "Time is invalid.": "O horário é inválido.",
   "Time is missing.": "Falta o horário.",

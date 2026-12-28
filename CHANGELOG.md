@@ -8,8 +8,13 @@ steht in `scripts/release.mjs`.
 
 ## Unveröffentlicht
 
-### Geändert
+### Verbessert
 
+- **Willkommensnachricht nach dem Einladen:** Sie nennt jetzt die wichtigsten
+  Befehle (`/play`, `/stop`, `/setup`, `/help`) und kommt nur einmal je
+  Server. Wird OmniFM innerhalb der 30 Tage wieder eingeladen, bleibt sie
+  aus. Abschalten für alle Server weiter mit `ONBOARDING_MESSAGE_ENABLED=0`.
+  (#637)
 - **Sender-Vorschläge mit Zeitgrenze:** `/sender-vorschlagen` nimmt je
   Person höchstens 5 Versuche in 24 Stunden an, auch fehlgeschlagene, und
   sagt, ab wann der nächste geht. Wer schon 3 Vorschläge in der Prüfung hat,

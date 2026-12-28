@@ -14,7 +14,7 @@ import { buildNoticePayload } from "../commands/command-helpers.js";
 import { buildSuggestionFormModal, readSuggestionForm } from "../forms.js";
 
 // One limiter per process: only the commander answers the form (#636).
-export const suggestionAttempts = createAttemptLimiter();
+const suggestionAttempts = createAttemptLimiter();
 
 const tooManyPending = (t) => t("Du hast schon {max} Vorschläge in der Prüfung. Sobald einer entschieden ist, geht der nächste.",
   "You have {max} suggestions waiting already. Once one is decided, the next one can go in.", { max: MAX_PENDING_PER_PERSON });
