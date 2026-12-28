@@ -4,12 +4,12 @@
 //   servers     funnel_daily (added, removed), daily_stats (active), runtime_health (now)
 //   listening   daily_stats (listening time of people, sessions)
 //   stations    listening_sessions, only stations of the public catalogue
-//   premium     the license store (active licenses per plan), funnel_daily (trials, subscriptions)
+//   premium     the license store (active licenses per plan, trials apart), funnel_daily (trials, subscriptions)
 // Only sums leave this file: no server, no person, no ID, no own stream of a server.
 import { getDb, isConnected } from "../lib/db.js";
-import { chartWeek, rankStations } from "../lib/charts.js";
+import { STATION_CHART_SIZE, chartWeek, rankStations } from "../lib/charts.js";
 import { liveRuntimeTotals, readRuntimeHealthFresh } from "../lib/owner-monitoring.js";
-import { LICENSE_TIER_NAMES, licenseRows } from "../lib/owner-licenses.js";
+import { LICENSE_TIER_NAMES, isLicenseExpired, licenseRows } from "../lib/owner-licenses.js";
 import { reloadPremiumStore } from "../premium-store.js";
 import { FUNNEL_COUNTERS } from "./funnel-metrics.js";
 import { publicCatalog, stationRows } from "./charts.js";
@@ -23,7 +23,7 @@ function defaultDatabase() {
 }
 
 async function defaultLicenses() {
-  return licenseRows(await reloadPremiumStore());
+  return reloadPremiumStore();
 }
 
 /** The report week: `weeksBack` 1 is the last completed one; `from`/`to` are its first and last day. */
@@ -49,14 +49,38 @@ export function sumWeekFunnel(rows, week) {
   return totals;
 }
 
-/** Active licenses, the servers linked to them and the seats, in total and per paid plan. */
-export function premiumUsage(rows) {
-  const usage = { licenses: 0, servers: 0, seats: 0, byPlan: {} };
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const plan = String(row?.plan || "free");
-    if (!row?.active || row.expired || plan === "free") continue;
+const isTrial = (license) => license?.activatedBy === "trial";
+
+/**
+ * Active licenses, the servers linked to them and the seats, in total and per
+ * plan, from the license store (`data.licenses`). A running trial month is a
+ * real Pro license (payment-trial.js) but no customer who pays, so it counts
+ * under `trials` and not under the plans. `trialsEnded`: trials whose month
+ * ran out in the week without a subscription that followed them.
+ */
+export function premiumUsage(data, week = null, now = Date.now()) {
+  const usage = { licenses: 0, servers: 0, seats: 0, byPlan: {}, trials: { licenses: 0, servers: 0 }, trialsEnded: 0 };
+  const licenses = data && typeof data === "object" && data.licenses && typeof data.licenses === "object" ? data.licenses : {};
+  const entries = Object.entries(licenses).filter(([, license]) => license && typeof license === "object");
+  const followed = new Set(entries.map(([, license]) => String(license.previousLicenseId || "")).filter(Boolean));
+  const rows = new Map(licenseRows({ licenses: Object.fromEntries(entries) }, now).map((row) => [row.id, row]));
+  for (const [key, license] of entries) {
+    const row = rows.get(String(license.id || key));
+    if (!row) continue;
+    if (isTrial(license) && week) {
+      const endsAt = Date.parse(String(license.expiresAt || ""));
+      const ended = endsAt >= Date.parse(week.start) && endsAt < Date.parse(week.end) && isLicenseExpired(license, now);
+      if (ended && !followed.has(String(key)) && !followed.has(String(license.id || ""))) usage.trialsEnded += 1;
+    }
+    const plan = String(row.plan || "free");
+    if (!row.active || row.expired || plan === "free") continue;
     const servers = Math.max(0, Number(row.seatsUsed) || 0);
     const seats = Math.max(0, Number(row.seats) || 0);
+    if (isTrial(license)) {
+      usage.trials.licenses += 1;
+      usage.trials.servers += servers;
+      continue;
+    }
     const entry = usage.byPlan[plan] || (usage.byPlan[plan] = { licenses: 0, servers: 0, seats: 0 });
     entry.licenses += 1;
     entry.servers += servers;
@@ -117,7 +141,10 @@ export async function readUsageReport({
   ]);
   const funnel = sumWeekFunnel(funnelRows, week);
   const live = liveRuntimeTotals(health);
-  const topStations = rankStations(stationWeek, stationBefore, stations, { minServers: 1, size: REPORT_STATIONS })
+  // Both weeks ranked in full (stationRows holds at most 30 rows), so a station
+  // that was 8th the week before shows as "up" and only one missing then as "new".
+  const topStations = rankStations(stationWeek, stationBefore, stations, { minServers: 1, size: STATION_CHART_SIZE * 3 })
+    .slice(0, REPORT_STATIONS)
     .map(({ rank, key, name, hours, servers, movement }) => ({ rank, key, name, hours, servers, movement }));
   return {
     available: true,
@@ -135,7 +162,7 @@ export async function readUsageReport({
     listening: { hours: current.hours, hoursBefore: previous.hours, sessions: current.sessions, sessionsBefore: previous.sessions },
     topStations,
     premium: {
-      ...premiumUsage(licenses),
+      ...premiumUsage(licenses, week, now),
       trialsStarted: funnel.trialsStarted,
       paidStarted: funnel.paidStarted,
       trialsConverted: funnel.trialsConverted,
@@ -180,8 +207,10 @@ export function formatUsageReport(report) {
     "Premium",
     ...(premium.licenses
       ? Object.entries(premium.byPlan).map(([plan, entry]) => `${LICENSE_TIER_NAMES[plan] || plan}: ${entry.licenses} ${entry.licenses === 1 ? "Lizenz" : "Lizenzen"}, ${entry.servers} Server`)
-      : ["Keine aktive Lizenz."]),
-    `Probemonate gestartet: ${premium.trialsStarted} · Abos neu: ${premium.paidStarted} (davon aus Probe: ${premium.trialsConverted}) · Abos beendet: ${premium.subscriptionsEnded}`,
+      : ["Keine aktive Lizenz (ohne Probemonate)."]),
+    `Probemonate laufend: ${premium.trials.licenses} (${premium.trials.servers} Server)`,
+    `Probemonate gestartet: ${premium.trialsStarted} · ausgelaufen ohne Abo: ${premium.trialsEnded}`,
+    `Abos neu: ${premium.paidStarted} (davon aus Probe: ${premium.trialsConverted}) · Abos beendet: ${premium.subscriptionsEnded}`,
   ];
   return lines.join("\n");
 }
