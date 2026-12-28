@@ -59,10 +59,15 @@ for (const tool of ["ffmpeg", "ffprobe"]) {
 // Cut, scale to an even size, steady frame rate; the sound is dropped with -an.
 const filter = [crop ? `crop=${crop}` : "", `scale=${width}:-2:flags=lanczos`, `fps=${fps}`].filter(Boolean).join(",");
 
+// The recording's own tags (title, comment, creation time, encoder, device)
+// and chapters stay behind: Game Bar and OBS may put a window title or a date
+// there, and nobody sees that when looking at the clip.
+const CLEAN = ["-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact"];
+
 /** Encodes with rising CRF until the file fits; returns its size. */
 function encode(source, target, codecArgs, crfs) {
   for (const crf of crfs) {
-    run("ffmpeg", ["-y", "-loglevel", "error", "-i", source, "-vf", filter, "-an", ...codecArgs(crf), target]);
+    run("ffmpeg", ["-y", "-loglevel", "error", "-i", source, ...CLEAN, "-vf", filter, "-an", ...codecArgs(crf), target]);
     const size = fs.statSync(target).size;
     if (size <= MAX_BYTES) return size;
   }
@@ -80,7 +85,7 @@ for (const name of NAMES) {
   const base = path.join(OUT, name);
   const mp4 = encode(source, `${base}.mp4`, (crf) => ["-c:v", "libx264", "-preset", "slow", "-crf", String(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart"], [26, 29, 32, 35, 38]);
   const webm = encode(source, `${base}.webm`, (crf) => ["-c:v", "libvpx-vp9", "-crf", String(crf), "-b:v", "0", "-row-mt", "1"], [36, 40, 44, 48, 52]);
-  run("ffmpeg", ["-y", "-loglevel", "error", "-ss", still, "-i", source, "-vf", filter, "-frames:v", "1", "-q:v", "4", `${base}.jpg`]);
+  run("ffmpeg", ["-y", "-loglevel", "error", "-ss", still, "-i", source, ...CLEAN, "-vf", filter, "-frames:v", "1", "-q:v", "4", `${base}.jpg`]);
   const probe = JSON.parse(run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", `${base}.mp4`]));
   const { width: w, height: h } = probe.streams[0];
   const duration = Number(probe.format.duration) || 0;
