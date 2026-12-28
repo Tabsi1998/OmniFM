@@ -12,9 +12,10 @@ Groups:
     node        Node 22 as package.json pins it, a locked install, the syntax
                 gates, the ESLint ratchet, the native Opus codec, the Mongo
                 connection smoke and the unit suite against a MongoDB of its own
-    backend     the CI's Python 3.12 in an environment of its own, every module
-                compiles, the FastAPI unit tests, and the owner contract driven
-                end to end through a live server
+    contract    Python 3.12 for the test/contract suite only (the server needs
+                none, #291), the tests of this script, the owner contract and
+                the suite against the Node API on a database prepared like a
+                server's, the public Node entry
     frontend    a locked install and the production build, checked for content
     extra       what GitHub does not run: npm audit, the settings contract,
                 dependency licences, OSV over the lockfiles and ShellCheck
@@ -63,11 +64,12 @@ LOGS = STATE / "logs"
 BASELINE = ROOT / "scripts" / "ci-baseline.json"
 WINDOWS = platform.system() == "Windows"
 
-GROUPS = ("repository", "node", "backend", "frontend", "extra")
-DEFAULT_GROUPS = ("repository", "node", "backend", "frontend")
+GROUPS = ("repository", "node", "contract", "frontend", "extra")
+DEFAULT_GROUPS = ("repository", "node", "contract", "frontend")
 
 FRONTEND = ROOT / "frontend"
-BACKEND = ROOT / "backend"
+CONTRACT = ROOT / "test" / "contract"
+CHECK_TESTS = ROOT / "scripts" / "tests"
 # Virtual environments live outside the repository. A repository script that
 # walks the whole tree - a documentation link check, for one - would otherwise
 # read thousands of third-party files as if they were the project's own.
@@ -75,10 +77,10 @@ CACHE = Path.home() / ".local-ci" / ROOT.name
 VENV = CACHE / "venv"
 
 # The versions the CI uses. package.json pins Node ">=22.23.4 <23" (the first 22
-# with undici 6.29.1, #543); the FastAPI job sets up Python 3.12.
+# with undici 6.29.1, #543); the contract job sets up Python 3.12.
 NODE_MAJOR = 22
 NODE_MINIMUM = (22, 23, 4)
-BACKEND_PYTHON = "3.12"
+CONTRACT_PYTHON = "3.12"
 
 # Ports of their own: a developer's own MongoDB on 27017, or another
 # repository's stack on 8001, must neither be used nor disturbed.
@@ -92,7 +94,7 @@ NODE_OWNER_CONTRACT_PORT = 18005
 # #290: the commander's Node API and the public Node entry in front of it.
 NODE_RUNTIME_PORT = 18006
 NODE_PUBLIC_PORT = 18007
-# The local test sender of backend/tests (#542): the contract suite serves MP3
+# The local test sender of test/contract (#542): the contract suite serves MP3
 # frames here, and the API under test lets exactly this origin through.
 TEST_STREAM_PORT = 18008
 # #294: the website under test, like production: serve, Node API, one address.
@@ -104,6 +106,9 @@ SITE_PORT = 18053
 LIGHTHOUSE_GOAL = 90
 LIGHTHOUSE_TOLERANCE = 5
 API_TOKEN = "ci-owner-token"
+# The key the Node API under test seals the owner console's secrets with (#284);
+# a test value, nothing real is sealed with it.
+CONTRACT_TOKEN_KEY = "ab" * 32
 MASK = "•" * 8
 
 ENV_USE = re.compile(r"process\.env\.([A-Z][A-Z0-9_]*)|process\.env\[['\"]([A-Z][A-Z0-9_]*)['\"]\]")
@@ -134,6 +139,7 @@ ACCEPTED_LICENCE_EXCEPTIONS = {
     "caniuse-lite": ("CC-BY-4.0", "dev only: browser data for browserslist in ESLint and Babel, never shipped"),
     "lightningcss": ("MPL-2.0", "frontend build tool under vite, used unmodified, not in the bundle"),
     "lightningcss-*": ("MPL-2.0", "the platform binaries of lightningcss, same reason"),
+    "tar": ("UNLICENSED", "our own vendor/node-pre-gyp-tar (#618): tar 8 (BlueOak-1.0.0) for the Opus installer"),
 }
 
 
@@ -1197,42 +1203,39 @@ def node_steps() -> list:
     ]
 
 
-# ------------------------------------------------------------------- backend
+# ------------------------------------------------------------------ contract
 
 def venv_python() -> str:
     exe = venv_executable(VENV)
     if not exe.is_file():
-        raise StepSkipped("the backend environment is not built yet")
+        raise StepSkipped("the Python environment of the contract suite is not built yet")
     return str(exe)
 
 
-def backend_environment(context: Context) -> str:
-    # tzdata: Windows has no zoneinfo database, so a test that builds
-    # Europe/Vienna fails here and passes on the Linux runner. It is a data
-    # package for the local run and changes nothing in production.
-    extra = ["tzdata"] if WINDOWS else []
-    exe = make_venv(context, VENV, python_for(context, BACKEND_PYTHON),
-                    "--requirement", BACKEND / "requirements.txt", *extra)
-    return context.run(exe, "--version", timeout=60).stdout.strip() + " with backend/requirements.txt"
+def contract_environment(context: Context) -> str:
+    """Python only for the contract suite and the tests of this script; the server needs none (#291)."""
+    exe = make_venv(context, VENV, python_for(context, CONTRACT_PYTHON),
+                    "--requirement", CONTRACT / "requirements.txt")
+    return context.run(exe, "--version", timeout=60).stdout.strip() + " with test/contract/requirements.txt"
 
 
-def backend_compile(context: Context) -> str:
-    """Every backend module compiles, not only server.py, which is all the CI compiles."""
-    completed = context.run(venv_python(), "-m", "compileall", "-q", "-x", r"[\\/](\.?venv|node_modules)[\\/]",
-                            BACKEND, check=False, timeout=600)
-    if completed.returncode != 0:
-        raise StepFailed(tail(completed))
-    return "every backend module compiles"
-
-
-def backend_unit(context: Context) -> str:
-    completed = context.run(venv_python(), "-m", "pytest", BACKEND / "unit_tests", "-q", "-p", "no:cacheprovider",
-                            check=False, timeout=2400)
+def check_script_tests(context: Context) -> str:
+    """scripts/tests: --changed and the npm ci skip of this script (#553)."""
+    completed = context.run(venv_python(), "-m", "pytest", CHECK_TESTS, "-q", "-p", "no:cacheprovider",
+                            check=False, timeout=600)
     text = completed.stdout + completed.stderr
-    path = context.log("backend-unit", text)
+    path = context.log("check-script-tests", text)
     if completed.returncode != 0:
-        raise StepFailed(f"the FastAPI unit tests failed. Full output: {path}\n" + tail(completed))
+        raise StepFailed(f"the tests of scripts/local_check.py failed. Full output: {path}\n" + tail(completed))
     return describe_counts(pytest_counts(text))
+
+
+def prepare_database(context: Context, node: str, node_env: dict, name: str) -> None:
+    """The database as start.sh prepares a server's (scripts/database.mjs prepare)."""
+    prepared = context.run(node, "scripts/database.mjs", "prepare", env=node_env, check=False, timeout=300)
+    context.log(f"{name}-prepare", prepared.stdout + prepared.stderr)
+    if prepared.returncode != 0:
+        raise StepFailed("scripts/database.mjs prepare failed:\n" + tail(prepared))
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -1252,7 +1255,7 @@ def parse_json(raw: str) -> dict:
 
 def request(method: str, path: str, *, token: str = "", body: dict | None = None,
             follow: bool = True, base: str = "") -> tuple:
-    """One call against the local server (FastAPI unless base says otherwise): status, headers and JSON."""
+    """One call against the local API under test: status, headers and JSON."""
     data = json.dumps(body).encode() if body is not None else None
     call = urllib.request.Request(f"{base or f'http://127.0.0.1:{API_PORT}'}{path}", data=data, method=method)
     if token:
@@ -1291,73 +1294,20 @@ def contract_database(context: Context, url: str, database: str) -> tuple:
     return env, in_mongo, run_mongo
 
 
-def fastapi_contract(context: Context) -> str:
-    """Drive a live FastAPI through the owner contract the dashboard relies on.
-
-    The CI's longest gate, and the one that catches the breakages that matter:
-    a masked secret that overwrites the real one, a licence that leaves an
-    entitlement behind when it is deleted, an archive that cannot be restored,
-    a monitoring answer with per-process figures for a shared process. Every
-    step asserts both the answer and what reached the database.
-    """
-    exe = venv_python()
-    url = start_mongo(context, MONGO_CONTAINER, MONGO_PORT)
-    env, in_mongo, run_mongo = contract_database(context, url, "omnifm_local_contract")
-    if port_open(API_PORT):
-        raise StepSkipped(f"port {API_PORT} is taken; stop what uses it and run again")
-    start_process(context, "fastapi", [exe, "-m", "uvicorn", "backend.server:app", "--host", "127.0.0.1",
-                                       "--port", str(API_PORT)],
-                  cwd=ROOT, env=env, url=f"http://127.0.0.1:{API_PORT}/api/health", seconds=90)
-    context.cache["fastapi:env"] = env
-    check_owner_contract(in_mongo, run_mongo)
-    return "the owner contract holds end to end"
-
-
-def fastapi_contract_suite(context: Context) -> str:
-    """backend/tests: the Owner Console contract tests, against the live server.
-
-    They need a running FastAPI, and the contract step above already has one.
-    Their fixtures (backend/tests/conftest.py) write the data each test needs
-    into the same database, so the suite does not depend on demo seeds or on
-    what the owner contract left behind (#229). The baseline is empty: any
-    failing test fails the step.
-    """
-    env = context.cache.get("fastapi:env")
-    if not env or not port_open(API_PORT):
-        raise StepSkipped("the live FastAPI of backend/contract is not running")
-    if port_open(TEST_STREAM_PORT):
-        raise StepSkipped(f"port {TEST_STREAM_PORT} (the local test sender) is taken; stop what uses it and run again")
-    base = f"http://127.0.0.1:{API_PORT}"
-    completed = context.run(
-        venv_python(), "-m", "pytest", BACKEND / "tests", "-q", "-p", "no:cacheprovider", "-rfE",
-        env={**env, "OMNIFM_RUN_BACKEND_CONTRACT_TESTS": "1", "OMNIFM_TEST_BASE_URL": base,
-             "REACT_APP_BACKEND_URL": base, "OMNIFM_TEST_ADMIN_TOKEN": API_TOKEN},
-        check=False, timeout=1800)
-    text = completed.stdout + completed.stderr
-    path = context.log("backend-contract-suite", text)
-    counts = pytest_counts(text)
-    if completed.returncode not in (0, 1) or not counts.get("passed"):
-        raise StepFailed(f"pytest did not run the contract suite. Full output: {path}\n" + tail(completed))
-    failing = set(re.findall(r"^(?:FAILED|ERROR) (\S+)", text, re.M))
-    verdict = ratchet(context, "backend-contract-suite", failing, "failing backend contract tests")
-    return f"{describe_counts(counts)}; {verdict}"
-
-
 def node_contract_suite(context: Context) -> str:
-    """#287: the same contract suite against the Node API, which will be the only server.
+    """test/contract: the contract suite against the Node API, the only server since #291.
 
-    Starts the Node API alone on the contract database and runs backend/tests
-    against it. What fails is the gap list of M10: a route Node does not have
-    yet, another status, other fields. A ratchet keeps it honest: the number
-    may only go down, each PR of M10 records the smaller baseline.
+    Starts the Node API alone on its own database, prepared like start.sh
+    prepares a server's, and runs the suite over HTTP. Its fixtures
+    (test/contract/conftest.py) write the data each test needs (#229). The
+    baseline is empty: any failing test fails the step.
     """
-    env = context.cache.get("fastapi:env")
-    if not env:
-        raise StepSkipped("the FastAPI environment of backend/contract is missing")
     if port_open(NODE_CONTRACT_PORT):
         raise StepSkipped(f"port {NODE_CONTRACT_PORT} is taken; stop what uses it and run again")
     if port_open(TEST_STREAM_PORT):
         raise StepSkipped(f"port {TEST_STREAM_PORT} (the local test sender) is taken; stop what uses it and run again")
+    url = start_mongo(context, MONGO_CONTAINER, MONGO_PORT)
+    env, _, _ = contract_database(context, url, "omnifm_local_contract")
     node = node_of(context, NODE_MAJOR)
     scratch = Path(tempfile.mkdtemp(prefix="omnifm-node-contract-"))
     base = f"http://127.0.0.1:{NODE_CONTRACT_PORT}"
@@ -1366,14 +1316,16 @@ def node_contract_suite(context: Context) -> str:
         "OMNIFM_TEST_STREAM_ORIGIN": env["OMNIFM_TEST_STREAM_ORIGIN"],
         "WEB_SERVER_ENABLED": "1", "WEB_BIND": "127.0.0.1", "WEB_INTERNAL_PORT": str(NODE_CONTRACT_PORT),
         "PUBLIC_WEB_URL": base, "OMNIFM_RUNTIME_DATA_DIR": str(scratch), "LOGS_DIR": str(scratch / "logs"),
+        "OMNIFM_TOKEN_KEY": CONTRACT_TOKEN_KEY,
         # The suite fires hundreds of requests from one address; the limiter
         # would turn real gaps into 429 noise.
         "API_RATE_LIMIT_MAX": "10000", "API_RATE_LIMIT_PREMIUM_MAX": "1000", "API_RATE_LIMIT_OWNER_MAX": "10000",
     })
+    prepare_database(context, node, node_env, "node-contract")
     start_process(context, "node-contract-api", [node, "scripts/serve-node-api.mjs"], cwd=ROOT, env=node_env,
                   url=f"{base}/api/auth/session", seconds=90)
     completed = context.run(
-        venv_python(), "-m", "pytest", BACKEND / "tests", "-q", "-p", "no:cacheprovider", "-rfE",
+        venv_python(), "-m", "pytest", CONTRACT, "-q", "-p", "no:cacheprovider", "-rfE",
         env={**env, "OMNIFM_RUN_BACKEND_CONTRACT_TESTS": "1", "OMNIFM_TEST_BASE_URL": base,
              "REACT_APP_BACKEND_URL": base, "OMNIFM_TEST_ADMIN_TOKEN": API_TOKEN},
         check=False, timeout=1800)
@@ -1386,11 +1338,11 @@ def node_contract_suite(context: Context) -> str:
     if completed.returncode not in (0, 1) or not (counts.get("passed") or counts.get("failed")):
         raise StepFailed(f"pytest did not run the contract suite against Node. Full output: {path}\n" + tail(completed))
     failing = set(re.findall(r"^(?:FAILED|ERROR) (\S+)", text, re.M))
-    verdict = ratchet(context, "node-contract-suite", failing, "contract tests the Node API still fails")
+    verdict = ratchet(context, "node-contract-suite", failing, "failing contract tests")
     return f"{describe_counts(counts)} against Node; {verdict}. Gap list: {path}"
 
 
-def check_owner_contract(in_mongo, run_mongo, base: str = "") -> None:
+def check_owner_contract(in_mongo, run_mongo, base: str = "", sealed_secrets: bool = False) -> None:
     request = functools.partial(globals()["request"], base=base)
     _, _, health = request("GET", "/api/health")
     expect(health.get("ok") is True, f"/api/health is not ok: {health}")
@@ -1413,11 +1365,20 @@ def check_owner_contract(in_mongo, run_mongo, base: str = "") -> None:
     expect(saved.get("ok") and oauth.get("clientSecretSet") is True and oauth.get("clientSecret") == MASK,
            f"the saved OAuth secret is not masked in the answer: {oauth}")
 
-    # Saving the form again sends the mask back. It must not become the secret.
+    # #284: stored sealed; a dump of the document shows no secret.
+    kept = "local-secret"
+    if sealed_secrets:
+        kept = in_mongo("d.owner_config.find_one({'_id':'global'})['system']['discordOAuth']['clientSecret']")
+        expect(str(kept).startswith("enc:v1:"), f"the client secret is not stored sealed: {str(kept)[:10]!r}...")
+        expect("local-secret" not in json.dumps(in_mongo("d.owner_config.find_one({'_id':'global'})"), default=str),
+               "the client secret is stored in plain text")
+
+    # Saving the form again sends the mask back. It must not become the
+    # secret: the stored value stays exactly as it was.
     request("PUT", "/api/admin/config", token=API_TOKEN, body={
         "section": "system", "data": {"discordOAuth": dict(secret, clientSecret=MASK, clientSecretSet=True)}})
     stored = in_mongo("d.owner_config.find_one({'_id':'global'})['system']['discordOAuth']")
-    expect(stored.get("clientSecret") == "local-secret", "writing the masked value back replaced the real client secret")
+    expect(stored.get("clientSecret") == kept, "writing the masked value back replaced the real client secret")
     expect("clientSecretSet" not in stored, "clientSecretSet leaked into the stored document")
 
     _, _, integration = request("POST", "/api/admin/integrations/test", token=API_TOKEN,
@@ -1490,12 +1451,14 @@ def check_owner_contract(in_mongo, run_mongo, base: str = "") -> None:
 
 
 def node_owner_contract(context: Context) -> str:
-    """#288: the owner contract of backend/contract, driven against the Node API.
+    """The owner contract the owner console relies on, driven against the Node API.
 
-    Node answers the owner console once #290 switches over, so the same walk
-    (masked secrets, licence, archive and restore, runtime health, OAuth
-    redirect) has to hold there too. Its own empty database, so nothing the
-    FastAPI steps left behind changes the counts.
+    The longest gate, and the one that catches the breakages that matter: a
+    masked secret that overwrites the real one (#284: and one stored in plain
+    text), a licence that leaves an entitlement behind when it is deleted, an
+    archive that cannot be restored, a monitoring answer with per-process
+    figures for a shared process. Every step asserts both the answer and what
+    reached the database, which is prepared like a server's.
     """
     if port_open(NODE_OWNER_CONTRACT_PORT):
         raise StepSkipped(f"port {NODE_OWNER_CONTRACT_PORT} is taken; stop what uses it and run again")
@@ -1508,88 +1471,16 @@ def node_owner_contract(context: Context) -> str:
         "MONGO_URL": url, "DB_NAME": env["DB_NAME"], "API_ADMIN_TOKEN": API_TOKEN,
         "WEB_SERVER_ENABLED": "1", "WEB_BIND": "127.0.0.1", "WEB_INTERNAL_PORT": str(NODE_OWNER_CONTRACT_PORT),
         "PUBLIC_WEB_URL": base, "OMNIFM_RUNTIME_DATA_DIR": str(scratch), "LOGS_DIR": str(scratch / "logs"),
+        "OMNIFM_TOKEN_KEY": CONTRACT_TOKEN_KEY,
     })
+    prepare_database(context, node, node_env, "node-owner")
     start_process(context, "node-owner-api", [node, "scripts/serve-node-api.mjs"], cwd=ROOT, env=node_env,
                   url=f"{base}/api/health", seconds=90)
     try:
-        check_owner_contract(in_mongo, run_mongo, base=base)
+        check_owner_contract(in_mongo, run_mongo, base=base, sealed_secrets=True)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     return "the owner contract holds end to end against Node"
-
-
-def node_dashboard_proxy(context: Context) -> str:
-    """#195: FastAPI forwards /api/auth and /api/dashboard to the Node API.
-
-    Production runs it that way (OMNIFM_DASHBOARD_BACKEND=node). This starts the
-    Node API alone (scripts/serve-node-api.mjs) and a second FastAPI in that
-    mode, then checks what the dashboard relies on: routes FastAPI never had
-    answer, the Node API's CSRF guard and origin check still hold, the owner
-    console stays in FastAPI, and a stopped Node API gives a clear 503.
-    """
-    env = context.cache.get("fastapi:env")
-    if not env:
-        raise StepSkipped("the FastAPI environment of backend/contract is missing")
-    for port in (NODE_API_PORT, PROXY_API_PORT):
-        if port_open(port):
-            raise StepSkipped(f"port {port} is taken; stop what uses it and run again")
-    node = node_of(context, NODE_MAJOR)
-    scratch = Path(tempfile.mkdtemp(prefix="omnifm-node-api-"))
-    proxy_base = f"http://127.0.0.1:{PROXY_API_PORT}"
-    node_env = dict(node_path_env(context, node), **{
-        "MONGO_URL": env["MONGO_URL"], "DB_NAME": env["DB_NAME"],
-        "WEB_SERVER_ENABLED": "1", "WEB_BIND": "127.0.0.1", "WEB_INTERNAL_PORT": str(NODE_API_PORT),
-        "TRUST_PROXY_HEADERS": "1", "TRUSTED_PROXY_IPS": "127.0.0.1,::1", "PUBLIC_WEB_URL": proxy_base,
-        "OMNIFM_RUNTIME_DATA_DIR": str(scratch), "LOGS_DIR": str(scratch / "logs"),
-    })
-    start_process(context, "node-api", [node, "scripts/serve-node-api.mjs"], cwd=ROOT, env=node_env,
-                  url=f"http://127.0.0.1:{NODE_API_PORT}/api/auth/session", seconds=90)
-    node_process = context.processes[-1][0]
-    proxy_env = dict(env, OMNIFM_DASHBOARD_BACKEND="node", OMNIFM_NODE_API_URL=f"http://127.0.0.1:{NODE_API_PORT}")
-    start_process(context, "fastapi-node-proxy", [venv_python(), "-m", "uvicorn", "backend.server:app", "--host",
-                                                  "127.0.0.1", "--port", str(PROXY_API_PORT)],
-                  cwd=ROOT, env=proxy_env, url=f"{proxy_base}/api/health", seconds=90)
-
-    def call(method: str, path: str, headers: dict | None = None, body: dict | None = None) -> tuple:
-        data = json.dumps(body).encode() if body is not None else None
-        prepared = urllib.request.Request(f"{proxy_base}{path}", data=data, method=method)
-        for key, value in (headers or {}).items():
-            prepared.add_header(key, value)
-        if data is not None:
-            prepared.add_header("Content-Type", "application/json")
-        try:
-            with urllib.request.build_opener(NoRedirect).open(prepared, timeout=30) as answer:
-                return answer.status, dict(answer.headers), parse_json(answer.read().decode("utf-8", "replace"))
-        except urllib.error.HTTPError as error:
-            return error.code, dict(error.headers), parse_json(error.read().decode("utf-8", "replace"))
-
-    server = "123456789012345678"
-    _, _, health = call("GET", "/api/health")
-    services = health.get("services", {})
-    expect(services.get("dashboardBackend") == "node" and services.get("dashboardApi") is True,
-           f"the proxy FastAPI does not report the Node API: {services}")
-    status, _, session = call("GET", "/api/auth/session")
-    expect(status == 200 and session.get("authenticated") is False,
-           f"/api/auth/session did not come from the Node API: {status} {session}")
-    status, _, answer = call("GET", f"/api/dashboard/capabilities?serverId={server}")
-    expect(status == 401, f"/api/dashboard/capabilities, which FastAPI never had, answered {status} {answer}")
-    status, _, answer = call("PUT", f"/api/dashboard/settings?serverId={server}",
-                             headers={"Origin": proxy_base}, body={"failoverChain": ["alpha"]})
-    expect(status == 403 and "CSRF" in str(answer.get("error", "")),
-           f"a dashboard change without the CSRF header was not refused by the Node API: {status} {answer}")
-    status, _, answer = call("GET", f"/api/dashboard/stats?serverId={server}", headers={"Origin": "https://evil.example"})
-    expect(status == 403, f"a foreign origin reached the dashboard: {status} {answer}")
-    status, _, _ = call("GET", "/api/admin/config", headers={"X-Admin-Token": API_TOKEN})
-    expect(status == 200, f"the owner console no longer answers from FastAPI: {status}")
-
-    node_process.terminate()
-    node_process.wait(timeout=20)
-    status, headers, answer = call("GET", "/api/auth/session")
-    retry_after = {key.lower(): value for key, value in headers.items()}.get("retry-after")
-    expect(status == 503 and answer.get("retryable") is True and retry_after == "5",
-           f"a stopped Node API did not give a clear 503: {status} {answer}")
-    shutil.rmtree(scratch, ignore_errors=True)
-    return "FastAPI forwards the dashboard to the Node API end to end"
 
 
 def node_public_entry(context: Context) -> str:
@@ -1613,6 +1504,7 @@ def node_public_entry(context: Context) -> str:
     common = dict(node_path_env(context, node), **{
         "MONGO_URL": url, "DB_NAME": env["DB_NAME"], "API_ADMIN_TOKEN": API_TOKEN, "PUBLIC_WEB_URL": public_base,
         "OMNIFM_RUNTIME_DATA_DIR": str(scratch), "LOGS_DIR": str(scratch / "logs"),
+        "OMNIFM_TOKEN_KEY": CONTRACT_TOKEN_KEY,
     })
     runtime_env = dict(common, **{
         "WEB_SERVER_ENABLED": "1", "WEB_BIND": "127.0.0.1", "WEB_INTERNAL_PORT": str(NODE_RUNTIME_PORT),
@@ -1671,29 +1563,21 @@ def node_public_entry(context: Context) -> str:
             expect(status == 200, f"{path} stopped with the commander ({status}); it belongs to the public entry")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    return "the public Node entry answers and forwards like FastAPI, and outlives a commander restart"
+    return "the public Node entry answers and forwards, and outlives a commander restart"
 
 
-def backend_steps() -> list:
+def contract_steps() -> list:
     return [
-        Step("backend", "venv", f"Python {BACKEND_PYTHON} with backend/requirements.txt", backend_environment),
-        Step("backend", "compile", "Every backend module compiles", backend_compile, ("venv",)),
-        Step("backend", "unit", "The FastAPI unit tests", backend_unit, ("venv",)),
-        Step("backend", "contract", "The owner contract against a live server", fastapi_contract, ("venv",)),
-        Step("backend", "contract-suite", "The backend/tests contract suite against the same server",
-             fastapi_contract_suite, ("contract",)),
-        Step("backend", "node-dashboard", "FastAPI forwards the dashboard to the Node API",
-             node_dashboard_proxy, ("contract", "node/npm-ci")),
-        Step("backend", "node-public-entry", "The public Node entry in front of the commander (#290)",
-             node_public_entry, ("venv", "node/npm-ci")),
-        Step("backend", "node-owner-contract", "The owner contract against the Node API",
-             node_owner_contract, ("venv",)),
-        Step("backend", "node-contract", "The contract suite against the Node API (M10 gap list)",
-             node_contract_suite, ("contract", "node/npm-ci")),
+        Step("contract", "venv", f"Python {CONTRACT_PYTHON} with test/contract/requirements.txt", contract_environment),
+        Step("contract", "check-tests", "The tests of scripts/local_check.py", check_script_tests, ("venv",)),
+        Step("contract", "owner-contract", "The owner contract against the Node API", node_owner_contract,
+             ("venv", "node/npm-ci")),
+        Step("contract", "suite", "The test/contract suite against the Node API", node_contract_suite,
+             ("venv", "node/npm-ci")),
+        Step("contract", "public-entry", "The public Node entry in front of the commander (#290)",
+             node_public_entry, ("node/npm-ci",)),
     ]
 
-
-# ------------------------------------------------------------------ frontend
 
 def build_output() -> Path:
     """Where the Vite build writes: read from vite.config.js, not assumed.
@@ -1909,7 +1793,7 @@ def env_contract(context: Context) -> str:
         if commented:
             documented.add(commented.group(1))
     used: set = set()
-    for name in tracked(context, "src/*.js", "src/*.mjs", "scripts/*.mjs", "backend/*.py"):
+    for name in tracked(context, "src/*.js", "src/*.mjs", "scripts/*.mjs"):
         text = (ROOT / name).read_text(encoding="utf-8", errors="replace")
         for match in ENV_USE.finditer(text):
             used.add(match.group(1) or match.group(2))
@@ -2002,7 +1886,7 @@ def licence_inventory(context: Context) -> str:
 # they read. The registry needs no account; its rules can gain new checks over
 # time, which then show up as new findings like any other.
 SEMGREP_RULESETS = ("p/javascript", "p/nodejs", "p/python", "p/react", "p/secrets")
-SEMGREP_TARGETS = ("src", "backend", "scripts", "frontend/src")
+SEMGREP_TARGETS = ("src", "scripts", "frontend/src")
 LIVE_URL = "https://omnifm.xyz"
 
 
@@ -2084,11 +1968,15 @@ def voice_codec_linux(context: Context) -> str:
 
     GitHub ran the codec check on Ubuntu and Windows; the Windows run is the
     node/voice-codec step. This one installs the lockfile in a Linux container
-    from a copy of package.json and package-lock.json, so the Windows
+    from a copy of package.json, package-lock.json and the vendor/ package
+    the Opus installer's tar comes from (#618), so the Windows
     node_modules stay untouched. npm's cache lives in a named volume.
     """
     binary = docker(context)
-    script = ("set -e; mkdir -p /app/scripts; cp /src/package.json /src/package-lock.json /app/;"
+    script = ("set -e; mkdir -p /app/scripts /app/vendor/node-pre-gyp-tar;"
+              " cp /src/package.json /src/package-lock.json /app/;"
+              " cp /src/vendor/node-pre-gyp-tar/package.json /src/vendor/node-pre-gyp-tar/index.js"
+              " /app/vendor/node-pre-gyp-tar/;"
               " cp /src/scripts/check-voice-codec.mjs /app/scripts/; cd /app;"
               " npm ci --no-audit --no-fund --loglevel=error; node scripts/check-voice-codec.mjs")
     completed = context.run(binary, "run", "--rm", "-v", f"{ROOT}:/src:ro", "-v", "omnifm-local-check-npm:/root/.npm",
@@ -2137,7 +2025,7 @@ def changed_groups(files: list) -> tuple[set, str]:
 
     frontend/ alone still runs node: ESLint lints frontend/src, and the unit
     suite reads the frontend (file sizes, translations, umlauts, the legal
-    pages, serve.json). Only backend is left out.
+    pages, serve.json). Only contract is left out.
     """
     if not files:
         return {"repository"}, "no changes"
@@ -2150,18 +2038,22 @@ def changed_groups(files: list) -> tuple[set, str]:
 
 
 def plan(groups: set) -> list:
-    builders = {"repository": repository_steps, "node": node_steps, "backend": backend_steps,
+    builders = {"repository": repository_steps, "node": node_steps, "contract": contract_steps,
                 "frontend": frontend_steps, "extra": extra_steps}
     steps: list = []
     for group in GROUPS:
         if group in groups:
             steps += builders[group]()
+    present = {step.key for step in steps}
+    wanted = set()
     if "extra" in groups:
         # The licence inventory reads node_modules, which the installs provide.
-        present = {step.key for step in steps}
-        needed = [step for step in node_steps() + frontend_steps()
-                  if step.key in ("node/node-version", "node/npm-ci", "frontend/npm-ci") and step.key not in present]
-        steps = needed + steps
+        wanted |= {"node/node-version", "node/npm-ci", "frontend/npm-ci"}
+    if "contract" in groups:
+        # The contract steps run the Node API.
+        wanted |= {"node/node-version", "node/npm-ci"}
+    needed = [step for step in node_steps() + frontend_steps() if step.key in wanted and step.key not in present]
+    steps = needed + steps
     return steps
 
 

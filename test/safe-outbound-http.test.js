@@ -5,6 +5,7 @@ import test from "node:test";
 
 import {
   isPublicOutboundAddress,
+  parseDnsLookupTimeoutMs,
   requestPinnedTarget,
   safeFetch,
   validateOutboundUrl,
@@ -290,7 +291,7 @@ test("the owner's stream test plays the local test sender of the contract suite 
   const { once } = await import("node:events");
   const { testStationStream } = await import("../src/lib/owner-stations.js");
   const { mp3Frames } = await import("./support/stream-probe-server.mjs");
-  // What backend/tests/conftest.py serves: MP3 frames with an icy-name.
+  // What test/contract/conftest.py serves: MP3 frames with an icy-name.
   const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "audio/mpeg", "icy-name": "OmniFM Test Stream", "icy-br": "128" });
     res.end(mp3Frames(24));
@@ -314,4 +315,113 @@ test("the owner's stream test plays the local test sender of the contract suite 
   assert.equal(result.isAudioStream, true);
   assert.equal(result.format, "mp3");
   assert.equal(result.icyName, "OmniFM Test Stream");
+});
+
+// ---- #573: a hanging name server ----
+
+test("the DNS time limit defaults to 7 s and stays between 500 ms and 30 s", () => {
+  // 7 s: a failed first name server costs the system resolver about 5 s.
+  assert.equal(parseDnsLookupTimeoutMs(undefined), 7_000);
+  assert.equal(parseDnsLookupTimeoutMs(""), 7_000);
+  assert.equal(parseDnsLookupTimeoutMs("abc"), 7_000);
+  assert.equal(parseDnsLookupTimeoutMs("0"), 7_000);
+  assert.equal(parseDnsLookupTimeoutMs("100"), 500);
+  assert.equal(parseDnsLookupTimeoutMs("12000"), 12_000);
+  // setTimeout turns anything above 2^31-1 ms into 1 ms; the cap keeps a huge value huge.
+  assert.equal(parseDnsLookupTimeoutMs("99999999999"), 30_000);
+  assert.equal(parseDnsLookupTimeoutMs("1e12"), 30_000);
+});
+
+test("a huge DNS time limit passed in still waits instead of ending after 1 ms", async () => {
+  let settled = false;
+  const pending = validateOutboundUrlWithDns("https://slow-dns.example/live", {
+    retryCount: 1,
+    retryDelayMs: 0,
+    dnsTimeoutMs: 99_999_999_999,
+    lookupFn: () => new Promise((resolve) => {
+      setTimeout(() => resolve([{ address: "93.184.216.34", family: 4 }]), 30);
+    }),
+  }).finally(() => { settled = true; });
+
+  const result = await pending;
+  assert.equal(settled, true);
+  assert.equal(result.ok, true, JSON.stringify(result));
+});
+
+test("a hanging DNS lookup ends after the DNS time limit and is not tried again", async () => {
+  let lookupCalls = 0;
+  const startedAt = Date.now();
+  const result = await validateOutboundUrlWithDns("https://hanging-dns.example/live", {
+    retryCount: 3,
+    retryDelayMs: 0,
+    dnsTimeoutMs: 50,
+    lookupFn: () => {
+      lookupCalls += 1;
+      return new Promise(() => {});
+    },
+  });
+
+  assert.deepEqual(result, { ok: false, error: "Host konnte nicht aufgelöst werden." });
+  assert.equal(lookupCalls, 1, "a timed-out lookup still holds its thread; no second one");
+  assert.ok(Date.now() - startedAt < 2_000, "the caller is not held by the hanging lookup");
+});
+
+test("an abort during the DNS lookup ends safeFetch at once, without a retry or a request", async () => {
+  let lookupCalls = 0;
+  let requestCalls = 0;
+  const controller = new AbortController();
+  const pending = safeFetch("https://hanging-dns.example/live", {
+    signal: controller.signal,
+    retryCount: 3,
+    retryDelayMs: 0,
+    dnsTimeoutMs: 60_000,
+    lookupFn: () => {
+      lookupCalls += 1;
+      return new Promise(() => {});
+    },
+    requestImpl: async () => {
+      requestCalls += 1;
+      return createIncomingResponse(200);
+    },
+  });
+  setTimeout(() => controller.abort(), 20);
+
+  await assert.rejects(pending, (error) => error?.name === "AbortError");
+  assert.equal(lookupCalls, 1);
+  assert.equal(requestCalls, 0);
+});
+
+test("an aborted signal is not resolved at all, and a retryable DNS error still gets its retry", async () => {
+  let lookupCalls = 0;
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    safeFetch("https://radio.example/live", {
+      signal: controller.signal,
+      lookupFn: async () => {
+        lookupCalls += 1;
+        return [{ address: "1.1.1.1", family: 4 }];
+      },
+      requestImpl: async () => createIncomingResponse(200),
+    }),
+    (error) => error?.name === "AbortError",
+  );
+  assert.equal(lookupCalls, 0);
+
+  let flakyCalls = 0;
+  const result = await validateOutboundUrlWithDns("https://radio.example/live", {
+    retryCount: 2,
+    retryDelayMs: 0,
+    lookupFn: async () => {
+      flakyCalls += 1;
+      if (flakyCalls === 1) {
+        const error = new Error("temporary failure in name resolution");
+        error.code = "EAI_AGAIN";
+        throw error;
+      }
+      return [{ address: "1.1.1.1", family: 4 }];
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(flakyCalls, 2);
 });

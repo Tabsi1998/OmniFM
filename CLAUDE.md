@@ -8,8 +8,9 @@ Commits and PR titles in English, conventional style (`feat(scope):`,
 ## Stack
 
 Node 22 (Discord bot and API under `src/`), React + Vite (website, dashboard
-and owner console under `frontend/`), MongoDB. `backend/` (FastAPI) is only the
-way back until #291 removes it.
+and owner console under `frontend/`), MongoDB. The server needs no Python
+(#291); Python 3.12 runs only the contract suite in `test/contract/` on a
+development machine.
 
 ## Local first
 
@@ -17,7 +18,7 @@ The local check is the gate; the GitHub workflows run only when started by
 hand. Before every push:
 
 ```bash
-python scripts/local_check.py --only repository,node,backend
+python scripts/local_check.py --only repository,node,contract
 python scripts/local_check.py --only frontend,extra   # Lighthouse needs frontend in the same run
 python scripts/local_check.py --list                  # the steps, without running them
 ```
@@ -31,7 +32,7 @@ python scripts/local_check.py --list                  # the steps, without runni
 - `--changed` picks the groups from the files changed against the merge base
   with `origin/main` (new and uncommitted files included): only documentation
   (`*.md` but `CHANGELOG.md`, `docs/`, `.claude/`, `LICENSE`) → repository;
-  only `frontend/` (plus documentation) → everything but backend; anything else
+  only `frontend/` (plus documentation) → everything but contract; anything else
   → all five groups. With `--only` it keeps the chosen groups that are
   affected. The full run stays the gate before a release.
 - The unit suite runs its files in parallel (`npm run test:unit`, at most 8 at
@@ -50,7 +51,7 @@ Ports: API 18001, MongoDB 27019 (container `omnifm-local-check-mongo`).
 | --- | --- |
 | repository | repo hygiene and route check, shell scripts parse, no CRLF, Gitleaks |
 | node | `npm ci`, syntax gates, ESLint ratchet, type check, Opus codec, unit suite against MongoDB |
-| backend | FastAPI unit tests, the owner contract and the contract suite against FastAPI and the Node API, the public Node entry |
+| contract | the owner contract and the `test/contract` suite (pytest over HTTP) against the Node API on a database prepared like a server's, the public Node entry |
 | frontend | build, image size, Vitest, Playwright smoke with axe |
 | extra | npm audit, settings vs `.env.example`, licences, OSV, ShellCheck, Opus on Linux, Semgrep, Lighthouse, live smoke |
 

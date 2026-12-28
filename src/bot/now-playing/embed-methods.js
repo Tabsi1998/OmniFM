@@ -14,6 +14,8 @@ import {
   recentSongTitles,
 } from "./now-playing-methods.js";
 import { botTranslator } from "../../lib/bot-i18n.js";
+import { isOmnifmRadioKey } from "../../services/omnifm-radio-station.js";
+import { omnifmRadioLiveForGuild } from "../../services/omnifm-radio-live-view.js";
 
 const nowPlayingEmbedMethods = {
   buildNowPlayingEmbed(guildId, station, meta, context = {}) {
@@ -163,6 +165,11 @@ const nowPlayingEmbedMethods = {
     return { ...this.buildNowPlayingPanelPayload(guildId, station, meta, context), allowedMentions: { parse: [] } };
   },
 
+  /** The live show of OmniFM Radio when this server plays it, else null (#595). */
+  radioLiveForPanel(guildId, stationKey) {
+    return stationKey && isOmnifmRadioKey(stationKey) ? omnifmRadioLiveForGuild(guildId) : null;
+  },
+
   // The data of the panel (#266); the layout lives in now-playing-panel.js.
   buildNowPlayingPanelPayload(guildId, station, meta, context = {}) {
     const language = this.resolveGuildLanguage(guildId);
@@ -216,6 +223,8 @@ const nowPlayingEmbedMethods = {
         sleepUntilMs: Number(this.guildState?.get?.(guildId)?.sleepUntilMs) || 0,
       },
       notices: { serverMuted: context?.serverMuted === true, failover },
+      // #595: the LIVE badge while DJ Tabsi is on air.
+      radioLive: this.radioLiveForPanel(guildId, context?.stationKey || station?.key),
       recent,
       favorites: this.role === "commander" ? [] : (this.getVisibleFavoriteStations?.(guildId) || []),
       shareEnabled: SHARE_CARDS_ENABLED && this.role !== "commander",

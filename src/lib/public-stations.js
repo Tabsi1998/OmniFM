@@ -1,4 +1,4 @@
-import { omnifmRadioFirst, withOmnifmRadioStation } from "../services/omnifm-radio-station.js";
+import { isOmnifmRadioKey, omnifmRadioFirst, withOmnifmRadioStation } from "../services/omnifm-radio-station.js";
 
 function isOfficialPublicStation(key, station) {
   const stationKey = String(key || "").trim().toLowerCase();
@@ -10,6 +10,14 @@ function isOfficialPublicStation(key, station) {
 
 function getPublicStationEntries(stationsMap) {
   return Object.entries(stationsMap || {}).filter(([key, station]) => isOfficialPublicStation(key, station));
+}
+
+/**
+ * The public catalogue as a station map: OmniFM Radio included once it is
+ * public (#596), for charts, logos, share pages and plan texts alike.
+ */
+function publicStationMap(stationsMap) {
+  return withOmnifmRadioStation(stationsMap || {}, null);
 }
 
 function sortPublicStationEntries(entries) {
@@ -25,7 +33,7 @@ function sortPublicStationEntries(entries) {
 
 function buildPublicStationCatalog(stationsData) {
   // #591: OmniFM Radio only once it is public (no server: the website).
-  const sourceMap = withOmnifmRadioStation(stationsData?.stations || {}, null);
+  const sourceMap = publicStationMap(stationsData?.stations);
   const entries = getPublicStationEntries(sourceMap).map(([key, station]) => ({
     key,
     name: station?.name || key,
@@ -36,9 +44,10 @@ function buildPublicStationCatalog(stationsData) {
   }));
   const sorted = sortPublicStationEntries(entries);
   const publicKeys = new Set(sorted.map((station) => station.key));
+  // OmniFM Radio is first in the list but never the default (#596).
   const defaultStationKey = publicKeys.has(stationsData?.defaultStationKey)
     ? stationsData.defaultStationKey
-    : (sorted[0]?.key || null);
+    : (sorted.find((station) => !isOmnifmRadioKey(station.key))?.key || null);
   return {
     defaultStationKey,
     qualityPreset: stationsData?.qualityPreset || "custom",
@@ -53,5 +62,6 @@ function buildPublicStationCatalog(stationsData) {
 export {
   isOfficialPublicStation,
   getPublicStationEntries,
+  publicStationMap,
   buildPublicStationCatalog,
 };

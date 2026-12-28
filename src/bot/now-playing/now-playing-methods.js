@@ -572,7 +572,9 @@ const nowPlayingMethods = {
       const designKey = panelDesignSignature(this.getPanelDesign(guildId));
       // #426: a new candle, midnight on New Year's Eve: the season redraws the panel too.
       const season = this.getGuildSeason(guildId);
-      const signature = `${buildNowPlayingSignature(stationKey, nextMeta, state, channel.id)}|fav:${favoritesKey}|design:${designKey}|season:${seasonSignature(season)}|advent:${this.getAdventDoor(guildId) || ""}|egg:${eggSignature(state.easterEgg)}`;
+      // #595: the LIVE badge comes and goes with the show.
+      const radioLive = this.radioLiveForPanel(guildId, stationKey);
+      const signature = `${buildNowPlayingSignature(stationKey, nextMeta, state, channel.id)}|fav:${favoritesKey}|design:${designKey}|season:${seasonSignature(season)}|advent:${this.getAdventDoor(guildId) || ""}|egg:${eggSignature(state.easterEgg)}|live:${radioLive ? `${radioLive.startedAt}:${radioLive.streamerName}` : ""}`;
 
       if (!force && signature === state.nowPlayingSignature) {
         return;

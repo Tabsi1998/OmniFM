@@ -53,6 +53,7 @@ import {
   handleDashboardTelemetryRoute,
   handleDiscordBotListRoutes,
   handleOmnifmRadioWebhook,
+  handleOwnerFunnelRoutes,
   handleOwnerRadioRoutes,
   handleOwnerStatusRoutes,
   handlePremiumBillingRoutes,
@@ -311,6 +312,9 @@ function startWebServer(runtimes, { forwardRuntimeTo = "" } = {}) {
       return;
     }
     if (await handleOwnerStatusRoutes({ req, res, requestUrl, readJsonBody })) {
+      return;
+    }
+    if (await handleOwnerFunnelRoutes({ req, res, requestUrl })) {
       return;
     }
     if (await handleOwnerRadioRoutes({ req, res, requestUrl, readJsonBody })) {

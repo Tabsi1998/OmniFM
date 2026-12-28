@@ -18,7 +18,8 @@ import { getDb, isConnected } from "../../lib/db.js";
 import { loadUploadedPicture, uploadIdOf } from "../../lib/uploaded-pictures.js";
 import { loadOwnerConfigRaw } from "../../lib/owner-config.js";
 import { cachedCover, marketingResponse } from "../../lib/owner-public.js";
-import { getPublicStationEntries } from "../../lib/public-stations.js";
+import { getPublicStationEntries, publicStationMap } from "../../lib/public-stations.js";
+import { isOmnifmRadioKey } from "../../services/omnifm-radio-station.js";
 import { safeFetch } from "../../lib/safe-outbound-http.js";
 import { loadStations } from "../../stations-store.js";
 
@@ -37,8 +38,11 @@ async function sourceFor(requestUrl, { stations, lookupCover, marketing }) {
   const path = requestUrl.pathname;
   const station = STATION_PATH.exec(path);
   if (station) {
-    const entry = getPublicStationEntries(stations()?.stations || {}).find(([key]) => key === station[1]);
+    const entries = getPublicStationEntries(publicStationMap(stations()?.stations));
+    const entry = entries.find(([key]) => key === station[1] || (isOmnifmRadioKey(key) && isOmnifmRadioKey(station[1])));
     const logo = String(entry?.[1]?.logo || "");
+    // OmniFM Radio's logo is this website's own picture (#596): the browser gets it here.
+    if (entry && isOmnifmRadioKey(entry[0])) return logo ? { redirect: new URL(logo).pathname } : "";
     return /^https:\/\//i.test(logo) ? logo : "";
   }
   if (path === "/api/image/cover") {
@@ -132,6 +136,11 @@ export function createImageRoutesHandler({
       return true;
     }
     const source = await sourceFor(requestUrl, { stations, lookupCover, marketing }).catch(() => "");
+    if (source && typeof source === "object" && source.redirect) {
+      res.writeHead(302, { ...getCommonSecurityHeaders(), Location: source.redirect, "Cache-Control": "public, max-age=3600" });
+      res.end();
+      return true;
+    }
     // An uploaded picture is in MongoDB already: nothing to fetch, nothing to keep.
     const picture = !source ? null : uploadIdOf(source) ? await loadUpload(source).catch(() => null) : await pictureFor(source);
     if (!picture) {

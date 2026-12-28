@@ -6,6 +6,8 @@ import { log, logError } from "../lib/logging.js";
 import { waitMs } from "../lib/helpers.js";
 import { noteVoiceConnectionStatus } from "./runtime-live-state.js";
 import {
+  parkRuntimeReconnectTarget,
+  VOICE_PARKED_RETRY_MS,
   toPositiveInt,
   VOICE_TRANSIENT_RECHECK_MS,
   getRuntimeVoiceGuardConfig,
@@ -33,6 +35,20 @@ const VOICE_STATE_MISSING_CONFIRMATIONS = Math.max(2, toPositiveInt(process.env.
 // rebuild comes at most that much later.
 const VOICE_CONNECTION_STUCK_MS = Math.max(15_000, toPositiveInt(process.env.VOICE_CONNECTION_STUCK_MS, 45_000));
 
+// A server whose connection hangs again and again (#608): after this many
+// rebuilds within the window its target is parked (slow retry, operator
+// incident) instead of being rebuilt every minute for ever.
+const VOICE_STUCK_REBUILD_LIMIT = Math.max(1, toPositiveInt(process.env.VOICE_STUCK_REBUILD_LIMIT, 3));
+const VOICE_STUCK_REBUILD_WINDOW_MS = Math.max(60_000, toPositiveInt(process.env.VOICE_STUCK_REBUILD_WINDOW_MS, 10 * 60_000));
+// At most this many rebuilds per worker within one reconcile interval; the
+// others follow in the next ticks, so an outage of a voice region does not
+// tear down every connection at once (#608).
+const VOICE_STUCK_REBUILDS_PER_TICK = Math.max(1, toPositiveInt(process.env.VOICE_STUCK_REBUILDS_PER_TICK, 3));
+
+function recentTimes(times, nowMs, windowMs) {
+  return (Array.isArray(times) ? times : []).filter((at) => nowMs - at < windowMs);
+}
+
 /**
  * @discordjs/voice waits in signalling or connecting without a timeout, while
  * Discord still lists the bot in its channel: it looks connected and plays to
@@ -53,10 +69,39 @@ function rebuildStuckRuntimeVoiceConnection(runtime, guildId, state, nowMs = Dat
   const stuckMs = nowMs - notReadySince;
   if (stuckMs < VOICE_CONNECTION_STUCK_MS) return false;
 
+  // Ready in between does not reset this count: a voice server that keeps
+  // hanging is parked after VOICE_STUCK_REBUILD_LIMIT rebuilds in the window.
+  const rebuilds = recentTimes(state.voiceStuckRebuildTimes, nowMs, VOICE_STUCK_REBUILD_WINDOW_MS);
+  if (rebuilds.length >= VOICE_STUCK_REBUILD_LIMIT) {
+    state.voiceStuckRebuildTimes = [];
+    // Parking destroys the connection and reports the incident; the next try
+    // comes at the slow parked cadence.
+    parkRuntimeReconnectTarget(
+      runtime,
+      guildId,
+      state,
+      "voice-stuck",
+      `voice connection hung ${rebuilds.length + 1}x within ${Math.round(VOICE_STUCK_REBUILD_WINDOW_MS / 60_000)} min (last: ${status})`,
+      { schedule: false }
+    );
+    runtime.invalidateVoiceStatus?.(state);
+    runtime.scheduleReconnect(guildId, { countAttempt: false, minDelayMs: VOICE_PARKED_RETRY_MS, reason: "parked-voice-stuck" });
+    return true;
+  }
+  const workerRebuilds = recentTimes(runtime.voiceStuckRebuildTimes, nowMs, VOICE_STATE_RECONCILE_MS);
+  if (workerRebuilds.length >= VOICE_STUCK_REBUILDS_PER_TICK) {
+    // Its turn comes in a later tick; nothing else is repaired meanwhile.
+    runtime.voiceStuckRebuildTimes = workerRebuilds;
+    return true;
+  }
+  state.voiceStuckRebuildTimes = [...rebuilds, nowMs];
+  runtime.voiceStuckRebuildTimes = [...workerRebuilds, nowMs];
+
   log(
     "WARN",
     `[${runtime.config.name}] Voice-Verbindung hängt seit ${Math.round(stuckMs / 1000)}s im Zustand ${status} ` +
-    `guild=${guildId} channel=${state.lastChannelId} - wird neu aufgebaut.`
+    `guild=${guildId} channel=${state.lastChannelId} - wird neu aufgebaut ` +
+    `(${rebuilds.length + 1}/${VOICE_STUCK_REBUILD_LIMIT} in ${Math.round(VOICE_STUCK_REBUILD_WINDOW_MS / 60_000)} min).`
   );
   state.connection = null;
   runtime.invalidateVoiceStatus?.(state);

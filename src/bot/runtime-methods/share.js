@@ -9,6 +9,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
 import { log } from "../../lib/logging.js";
 import { renderNowPlayingCard, renderStationCard } from "../../lib/share-card.js";
 import { loadStations } from "../../stations-store.js";
+import { publicStationMap } from "../../lib/public-stations.js";
 import { buildNoticePayload } from "../commands/command-helpers.js";
 import { WEBSITE_URL } from "../runtime-links.js";
 import { SHARE_CARDS_ENABLED } from "../runtime-shared.js";
@@ -44,7 +45,8 @@ const shareMethods = {
     await interaction.deferReply();
 
     const stationKey = state.currentStationKey;
-    const official = loadStations()?.stations?.[stationKey] || null;
+    // OmniFM Radio has a share page only once it is public (#596).
+    const official = publicStationMap(loadStations()?.stations)?.[stationKey] || null;
     const station = this.getResolvedCurrentStation?.(guildId, state)?.station || official || {};
     const stationName = station.name || state.currentStationName || stationKey;
     const song = this.collectCurrentSongForSaving?.(guildId) || null;

@@ -318,6 +318,10 @@ async function restoreRuntimeGuildEntry(runtime, guildId, data, stations, { sour
   if (typeof runtime.refreshVoiceGuardSettings === "function") {
     await runtime.refreshVoiceGuardSettings(guildId).catch(() => null);
   }
+  // The last wait before the join: a shutdown that began during one of the
+  // waits above gets no new voice connection either. The target stays saved
+  // for the next start (#608).
+  if (runtime.shuttingDown) return { ok: false, skipped: true, reason: "shutdown" };
   state.restoreBlockCount = restoreBlockCount;
   state.restoreBlockedAt = restoreBlockedAt;
   state.restoreBlockedUntil = restoreBlockedUntil > nowMs ? restoreBlockedUntil : 0;

@@ -115,3 +115,28 @@ test("a license is judged at the moment the shop passes, not at the clock (#298)
   assert.equal(isExpired(license, Date.parse("2026-10-01T00:00:00.000Z")), true);
   assert.equal(isExpired({ expiresAt: null }, Date.parse("2099-01-01T00:00:00.000Z")), false, "without an end it never expires");
 });
+
+test("the owner cockpit's funnel counts a new subscription, one from a trial and one that ran out, each once (#527)", () => {
+  const counted = [];
+  const count = (counter) => { counted.push(counter); return Promise.resolve(true); };
+  const guildId = id();
+  const trial = createLicense({ plan: "pro", seats: 1, months: 1, activatedBy: "trial" });
+  assert.equal(linkServerToLicense(guildId, trial.id).ok, true);
+  const now = Date.now();
+  const entitlement = { id: id(), skuId: PRO_SKU, guildId, userId: id(), startsTimestamp: now - 1000, endsTimestamp: now + 30 * DAY };
+  applyDiscordEntitlement(entitlement, { shop: SHOP, now, count });
+  assert.deepEqual(counted, ["paidStarted", "trialsConverted"]);
+  // The reconcile every 6 hours sees the same entitlement again: nothing new.
+  applyDiscordEntitlement(entitlement, { shop: SHOP, now: now + DAY, count });
+  assert.deepEqual(counted, ["paidStarted", "trialsConverted"]);
+  const after = now + 31 * DAY;
+  applyDiscordEntitlement(entitlement, { shop: SHOP, now: after, count });
+  applyDiscordEntitlement(entitlement, { shop: SHOP, now: after + DAY, count });
+  assert.deepEqual(counted, ["paidStarted", "trialsConverted", "subscriptionsEnded"]);
+
+  // A server without a trial before: paid, but not converted.
+  const plain = { id: id(), skuId: PRO_SKU, guildId: id(), userId: id(), startsTimestamp: now - 1000, endsTimestamp: now + 30 * DAY };
+  counted.length = 0;
+  applyDiscordEntitlement(plain, { shop: SHOP, now, count });
+  assert.deepEqual(counted, ["paidStarted"]);
+});

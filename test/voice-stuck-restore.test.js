@@ -256,6 +256,82 @@ test("the clock belongs to the connection: an earlier connection's wait does not
   assert.equal(reconnects.length, 0);
 });
 
+test("a server whose connection keeps hanging is parked after three rebuilds in ten minutes (#608)", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: START_MS });
+  const state = createPlayingState(null);
+  const { runtime, reconnects } = createReconcileRuntime(state);
+  const connections = [];
+  for (let round = 0; round < 4; round += 1) {
+    const connection = createConnection("voice-1");
+    connections.push(connection);
+    state.connection = connection;
+    attachRuntimeConnectionHandlers(runtime, "guild-1", connection);
+    // Ready in between does not reset the count.
+    connection.setStatus("ready");
+    connection.setStatus("signalling");
+    t.mock.timers.tick(50_000);
+    // eslint-disable-next-line no-await-in-loop -- one round after the other on the mocked clock
+    await reconcileRuntimeGuildVoiceState(runtime, "guild-1", { reason: "timer" });
+  }
+
+  assert.deepEqual(connections.map((connection) => connection.destroyCount), [1, 1, 1, 1]);
+  // The destroy handler also asks for a reconnect; a later schedule replaces
+  // an earlier one, so the parked retry is the one that stays.
+  assert.deepEqual(reconnects.map((row) => row.reason).filter((reason) => reason !== "voice-destroyed"), [
+    "voice-stuck-signalling",
+    "voice-stuck-signalling",
+    "voice-stuck-signalling",
+    "parked-voice-stuck",
+  ], "three fast rebuilds, then the slow parked retry");
+  assert.equal(reconnects.at(-1).reason, "parked-voice-stuck");
+  assert.equal(state.parkedReason, "voice-stuck", "the fourth hang parks the target");
+  assert.equal(state.connection, null);
+  assert.equal(state.currentStationKey, "station-a", "the target stays");
+  assert.equal(state.lastChannelId, "voice-1");
+});
+
+test("hangs further apart than the window are rebuilt every time", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: START_MS });
+  const state = createPlayingState(null);
+  const { runtime, reconnects } = createReconcileRuntime(state);
+  for (let round = 0; round < 5; round += 1) {
+    const connection = createConnection("voice-1", "signalling");
+    state.connection = connection;
+    // eslint-disable-next-line no-await-in-loop -- one round after the other on the mocked clock
+    await reconcileRuntimeGuildVoiceState(runtime, "guild-1", { reason: "timer" });
+    t.mock.timers.tick(50_000);
+    // eslint-disable-next-line no-await-in-loop -- one round after the other on the mocked clock
+    await reconcileRuntimeGuildVoiceState(runtime, "guild-1", { reason: "timer" });
+    assert.equal(connection.destroyCount, 1, `round ${round}`);
+    t.mock.timers.tick(5 * 60_000);
+  }
+  assert.equal(reconnects.length, 5);
+  assert.ok(!state.parkedReason);
+});
+
+test("many hanging servers on one worker are rebuilt three per interval, not all at once (#608)", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: START_MS });
+  const guildIds = ["guild-1", "guild-2", "guild-3", "guild-4", "guild-5"];
+  const states = new Map(guildIds.map((guildId) => [guildId, createPlayingState(createConnection("voice-1", "signalling"))]));
+  const { runtime, reconnects } = createReconcileRuntime(states.get("guild-1"));
+  runtime.guildState = states;
+  const reconcileAll = async () => {
+    for (const guildId of guildIds) {
+      // eslint-disable-next-line no-await-in-loop -- the reconcile tick also goes one server after the other
+      await reconcileRuntimeGuildVoiceState(runtime, guildId, { reason: "timer" });
+    }
+  };
+  await reconcileAll();
+  t.mock.timers.tick(50_000);
+  await reconcileAll();
+  assert.deepEqual(reconnects.map((row) => row.guildId), ["guild-1", "guild-2", "guild-3"]);
+  assert.ok(states.get("guild-4").connection, "the others wait for the next interval");
+
+  t.mock.timers.tick(30_000);
+  await reconcileAll();
+  assert.deepEqual(reconnects.map((row) => row.guildId), ["guild-1", "guild-2", "guild-3", "guild-4", "guild-5"]);
+});
+
 // ---- Shutdown ----
 
 test("shutdown persists the target of a stuck connection and plans no rejoin after it", async () => {
@@ -302,6 +378,27 @@ test("a shutdown during the restore joins no further server and keeps their targ
     const saved = getBotState(botId);
     assert.equal(saved["guild-1"]?.stationKey, "station-a");
     assert.equal(saved["guild-2"]?.stationKey, "station-a", "the server not reached stays saved");
+  } finally {
+    disposeRuntime(runtime);
+  }
+});
+
+test("a shutdown while the restore waits for the voice guard settings joins nothing and keeps the target (#608)", async () => {
+  const botId = "bot-608-restore-shutdown";
+  saveTargets(botId, ["guild-1"]);
+  const runtime = createRuntime(botId);
+  try {
+    runtime.holdSavedRestoreTargets();
+    const calls = prepareRestore(runtime, { reachableGuildIds: ["guild-1"] });
+    runtime.refreshVoiceGuardSettings = async () => {
+      runtime.beginShutdown();
+      return null;
+    };
+    await runtime.restoreState({});
+    await runtime.stop();
+
+    assert.deepEqual(calls.connect, [], "no voice join after the shutdown began");
+    assert.equal(getBotState(botId)["guild-1"]?.stationKey, "station-a", "the target stays saved");
   } finally {
     disposeRuntime(runtime);
   }

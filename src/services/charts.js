@@ -14,7 +14,7 @@ import { log } from "../lib/logging.js";
 import { configSectionFrom, loadOwnerConfigRaw } from "../lib/owner-config.js";
 import { coverLookup } from "../lib/owner-public.js";
 import { CHART_MIN_SERVERS, CHART_SIZE, STATION_CHART_SIZE, chartWeek, rankChart, rankStations, splitDisplayTitle } from "../lib/charts.js";
-import { getPublicStationEntries } from "../lib/public-stations.js";
+import { getPublicStationEntries, publicStationMap } from "../lib/public-stations.js";
 import { SONG_PLAYS_COLLECTION } from "../song-plays-store.js";
 import { NOT_ADVERT_FILTER } from "../lib/advert-titles.js";
 import { loadStations } from "../stations-store.js";
@@ -93,7 +93,7 @@ async function stationRows(db, week) {
 
 /** The public catalogue (no server's own stream, no hidden plan): key -> station. */
 function publicCatalog() {
-  return Object.fromEntries(getPublicStationEntries(loadStations()?.stations || {}));
+  return Object.fromEntries(getPublicStationEntries(publicStationMap(loadStations()?.stations)));
 }
 
 /**

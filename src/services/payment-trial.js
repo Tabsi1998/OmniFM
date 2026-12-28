@@ -25,6 +25,7 @@ import {
 import { buildInviteOverviewForTier, resolvePublicWebsiteUrl } from "../lib/api-helpers.js";
 import { sendMailWithRetry } from "./payment.js";
 import { botTranslator, normalizeBotLanguage } from "../lib/bot-i18n.js";
+import { countFunnel } from "./funnel-metrics.js";
 
 export async function activateProTrial({ email, language, runtimes, source = "trial" }) {
   const customerLanguage = normalizeBotLanguage(language, getDefaultLanguage());
@@ -116,6 +117,7 @@ export async function activateProTrial({ email, language, runtimes, source = "tr
     expiresAt: license.expiresAt,
     activatedBy: "trial",
   });
+  countFunnel("trialsStarted").catch(() => null);
 
   const emailDelivery = {
     smtpConfigured: isEmailConfigured(),

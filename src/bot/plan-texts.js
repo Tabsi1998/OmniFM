@@ -4,6 +4,7 @@
 // /help, /premium and the upgrade hints say what a plan brings with the
 // lines of src/config/plan-features.js, with the numbers of the catalogue.
 import { loadStations } from "../stations-store.js";
+import { publicStationMap } from "../lib/public-stations.js";
 import { PLAN_NAMES } from "../config/plan-features.js";
 import { planCardLinesIn } from "../config/plan-feature-texts.js";
 
@@ -11,7 +12,7 @@ import { planCardLinesIn } from "../config/plan-feature-texts.js";
  * How many stations the plan lines name: the Free ones and all of them.
  * @param {Record<string, { tier?: string }>} [stations]
  */
-export function catalogPlanContext(stations = loadStations()?.stations || {}) {
+export function catalogPlanContext(stations = publicStationMap(loadStations()?.stations)) {
   const list = Object.values(stations || {});
   const freeStations = list.filter((station) => String(station?.tier || "free").toLowerCase() === "free").length;
   return { freeStations: freeStations || undefined, allStations: list.length || undefined };

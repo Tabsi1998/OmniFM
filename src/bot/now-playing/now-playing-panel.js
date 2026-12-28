@@ -4,7 +4,7 @@
 // Built from plain data only, so every state (playing, paused, reconnecting,
 // parked, backup station) can be tested without a bot. The runtime collects
 // the data in now-playing-methods.js.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, escapeMarkdown } from "discord.js";
 
 import * as ui from "../../discord/ui/index.js";
 import { tierColor } from "../brand-embed.js";
@@ -29,6 +29,17 @@ function phaseLabel(phase, paused, t, appId) {
   if (phase === "recovering") return `${ui.icon("warning", appId)} ${t("Verbindet neu …", "Reconnecting …")}`;
   if (phase === "connecting" || phase === "starting") return `${ui.icon("radio", appId)} ${t("Startet …", "Starting …")}`;
   return `${ui.icon("equalizer", appId)} ${t("LIVE · Jetzt auf Sendung", "LIVE · On air now")}`;
+}
+
+/** #595: "🔴 LIVE with DJ Tabsi" while OmniFM Radio is live; the name comes from AzuraCast. */
+function radioLiveLine(show, t) {
+  if (!show) return null;
+  const dj = escapeMarkdown(clip(String(show.streamerName || "").replace(/\s+/g, " "), 80), { maskedLink: true })
+    .replace(/@/g, "@\u200b");
+  const line = dj
+    ? t("🔴 **LIVE mit {dj}**", "🔴 **LIVE with {dj}**", { dj })
+    : t("🔴 **LIVE auf OmniFM Radio**", "🔴 **LIVE on OmniFM Radio**");
+  return show.test ? `${line} · 🧪 ${t("Test-Sendung", "Test show")}` : line;
 }
 
 function button(customId, { label, emoji = "", style = ButtonStyle.Secondary, appId }) {
@@ -74,6 +85,7 @@ function linkButton(url, label, emoji, appId) {
  * @param {number} [input.nowMs] now, for the New Year countdown
  * @param {number|null} [input.adventDoor] today's door of the Advent calendar (#428)
  * @param {object|null} [input.easterEgg] the song's egg in the Easter egg hunt (#429): { id, golden, foundAt }
+ * @param {{ streamerName?: string, test?: boolean } | null} [input.radioLive] OmniFM Radio is live (#595)
  */
 export function buildNowPlayingPanel(input) {
   const { t, applicationId: appId = null, station = {}, track = {}, playback = {}, notices = {} } = input;
@@ -89,6 +101,7 @@ export function buildNowPlayingPanel(input) {
 
   const headLines = [
     season?.line || null,
+    radioLiveLine(input.radioLive, t),
     ui.subtext(`${phaseLabel(playback.phase, playback.paused, t, appId)} · ${clip(input.workerName || "OmniFM", 60)}`),
     ui.heading(clip(track.hasTrack ? (track.headline || stationName) : stationName, 110)),
   ];

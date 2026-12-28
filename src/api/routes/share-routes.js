@@ -13,6 +13,9 @@ import { getCommonSecurityHeaders, methodNotAllowed } from "../../lib/api-helper
 import { resolveRequestLanguage } from "../../lib/request-language.js";
 import { fetchCardImage, renderPageCard, renderStationCard } from "../../lib/share-card.js";
 import { loadStations } from "../../stations-store.js";
+import { publicStationMap } from "../../lib/public-stations.js";
+import { getOmnifmRadioConfig } from "../../services/omnifm-radio-config.js";
+import { isOmnifmRadioKey } from "../../services/omnifm-radio-station.js";
 import { botTranslator } from "../../lib/bot-i18n.js";
 
 const STATION_PATH = /^\/api\/share\/station\/([a-z0-9][a-z0-9_-]{0,79})(\.png)?$/i;
@@ -87,8 +90,10 @@ export function createShareRoutesHandler({ websiteUrl, getInviteUrl = () => null
 
     const stationMatch = STATION_PATH.exec(path);
     if (stationMatch) {
-      const key = stationMatch[1].toLowerCase();
-      const station = loadStations()?.stations?.[key];
+      // OmniFM Radio once it is public (#596), under any spelling of its key.
+      const requested = stationMatch[1].toLowerCase();
+      const key = isOmnifmRadioKey(requested) ? getOmnifmRadioConfig().stationKey : requested;
+      const station = publicStationMap(loadStations()?.stations)?.[key];
       if (!station) {
         send(res, 404, "text/plain; charset=utf-8", t("Diesen Sender gibt es nicht.", "This station does not exist."), { headOnly });
         return true;

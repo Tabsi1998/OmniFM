@@ -1,0 +1,11 @@
+{
+  "name": "tar",
+  "version": "8.1.4-node-pre-gyp.1",
+  "private": true,
+  "description": "tar 8 for @discordjs/node-pre-gyp, with the streaming extract() it pipes the prebuilt Opus binary into (#618).",
+  "license": "UNLICENSED",
+  "main": "index.js",
+  "dependencies": {
+    "node-tar": "npm:tar@^8.1.4"
+  }
+}

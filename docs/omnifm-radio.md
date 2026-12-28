@@ -90,3 +90,12 @@ Geht DJ Tabsi live, bekommt der Besitzer jedes Servers mit OmniFM, auf dem OmniF
 - `off`: keine DMs. Der Modus wird vor **jeder einzelnen** DM gelesen, „Aus“ stoppt also auch eine laufende Verteilung sofort, noch bevor es gespeichert ist; antwortet die Datenbank nicht, bleibt „Aus“ im Speicher, bis das Speichern klappt. Ein unbekannter Wert und eine Datenbank, die nicht antwortet, zählen wie `off`.
 
 Die Karte zeigt außerdem die letzte Verteilung: gesendet, übersprungen, fehlgeschlagen, offen und warum sie gestoppt hat. Gesendet wird vom Commander („OmniFM DJ“, im Monolith ebenso), die Worker schicken nie DMs. Die Ankündigung im Kanal (#593) schreibt dagegen OmniFM 1, der erste Worker.
+
+## LIVE-Abzeichen (#595)
+
+Während einer Sendung zeigt OmniFM das an zwei Stellen in Discord:
+
+- **Bot-Status von OmniFM 1** (dem ersten Worker): „🔴 LIVE: DJ Tabsi“ als eigener Status, danach wieder der gewohnte. Den Status sieht jeder Server, deshalb erst mit `OMNIFM_RADIO_PUBLIC=1`. Eine Test-Sendung steht als „🧪 Test · 🔴 LIVE: …“ drin.
+- **Now-Playing-Panel:** Auf jedem Server, der OmniFM Radio spielt, steht oben „🔴 LIVE mit DJ Tabsi“, egal welcher Bot spielt. Eine Test-Sendung zeigt das nur auf den Test-Servern, mit dem Zusatz „🧪 Test-Sendung“. Der DJ-Name ist maskiert.
+- **Quelle:** `src/services/omnifm-radio-live-view.js`. Im Commander (oder Monolith) fragt es die laufende Live-Erkennung, ein Worker liest den gespeicherten Zustand aus MongoDB (`omnifm_radio_live`), höchstens alle 15 s und ohne darauf zu warten. Bis die Anzeige umspringt, vergeht daher bis zu etwa eine Minute (Status alle 30 s, Panel beim nächsten Abruf). Ist die Datenbank kurz weg, bleibt die letzte bekannte Anzeige. Eine Test-Sendung, die ein Worker nach 10 Minuten noch liest, gilt als vorbei.
+- Website, Dashboard, „Nächste Sendung“ aus dem Sendeplan und die Erinnerung vor einer Sendung folgen in eigenen PRs.

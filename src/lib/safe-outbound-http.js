@@ -9,6 +9,25 @@ import { getOmnifmRadioConfig } from "../services/omnifm-radio-config.js";
 const DEFAULT_ALLOWED_PROTOCOLS = Object.freeze(["http:", "https:"]);
 const DEFAULT_MAX_URL_LENGTH = 2_048;
 const DEFAULT_TIMEOUT_MS = 10_000;
+// dns.lookup cannot be cancelled and holds one of libuv's four threadpool
+// threads while it waits; a hanging name server of a custom station must not
+// hold the caller as well (#573). The thread itself stays busy until the
+// system resolver gives up, so a lookup that timed out is not tried again.
+// 7 s by default: a failed first name server costs the system resolver about
+// 5 s before it asks the next one. The cap keeps setTimeout from turning a
+// huge value into 1 ms.
+const DNS_LOOKUP_TIMEOUT_DEFAULT_MS = 7_000;
+const DNS_LOOKUP_TIMEOUT_MIN_MS = 500;
+const DNS_LOOKUP_TIMEOUT_MAX_MS = 30_000;
+
+/** @param {unknown} rawValue */
+function parseDnsLookupTimeoutMs(rawValue) {
+  const parsed = Number(String(rawValue ?? "").trim());
+  if (!Number.isFinite(parsed) || parsed <= 0) return DNS_LOOKUP_TIMEOUT_DEFAULT_MS;
+  return Math.min(DNS_LOOKUP_TIMEOUT_MAX_MS, Math.max(DNS_LOOKUP_TIMEOUT_MIN_MS, Math.floor(parsed)));
+}
+
+const DNS_LOOKUP_TIMEOUT_MS = parseDnsLookupTimeoutMs(process.env.DNS_LOOKUP_TIMEOUT_MS);
 const DEFAULT_MAX_REDIRECTS = 3;
 const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
 const BODYLESS_RESPONSE_STATUS_CODES = new Set([204, 205, 304]);
@@ -244,14 +263,43 @@ function waitForDnsRetry(delayMs) {
 }
 
 /**
+ * One lookup, bounded by `timeoutMs` and the caller's abort signal. Neither
+ * stops the lookup itself; its late answer is ignored.
+ */
+function lookupWithDeadline(activeResolver, hostname, { timeoutMs, signal }) {
+  if (signal?.aborted) return Promise.reject(createAbortError());
+  return new Promise((resolve, reject) => {
+    let timer = null;
+    const onAbort = () => finish(reject, createAbortError());
+    function finish(settle, value) {
+      if (timer === null) return;
+      clearTimeout(timer);
+      timer = null;
+      signal?.removeEventListener?.("abort", onAbort);
+      settle(value);
+    }
+    timer = setTimeout(() => finish(
+      reject,
+      createSafeOutboundError("OUTBOUND_DNS_TIMEOUT", "Host konnte nicht rechtzeitig aufgelöst werden."),
+    ), timeoutMs);
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+    Promise.resolve()
+      .then(() => activeResolver(hostname, { all: true, verbatim: true }))
+      .then((records) => finish(resolve, records), (error) => finish(reject, error));
+  });
+}
+
+/**
  * @param {string} hostname
- * @param {{ resolver?: Function, lookupFn?: Function, retryCount?: number, retryDelayMs?: number }} [options]
+ * @param {{ resolver?: Function, lookupFn?: Function, retryCount?: number, retryDelayMs?: number, dnsTimeoutMs?: number, signal?: AbortSignal }} [options]
  */
 async function resolveHostnameForOutboundRequest(hostname, {
   resolver = dnsLookup,
   lookupFn,
   retryCount = 2,
   retryDelayMs = 250,
+  dnsTimeoutMs = DNS_LOOKUP_TIMEOUT_MS,
+  signal,
 } = {}) {
   const activeResolver = typeof lookupFn === "function"
     ? lookupFn
@@ -262,7 +310,10 @@ async function resolveHostnameForOutboundRequest(hostname, {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       // eslint-disable-next-line no-await-in-loop -- DNS retries wait for each other
-      const records = await activeResolver(hostname, { all: true, verbatim: true });
+      const records = await lookupWithDeadline(activeResolver, hostname, {
+        timeoutMs: Math.min(DNS_LOOKUP_TIMEOUT_MAX_MS, dnsTimeoutMs),
+        signal,
+      });
       const addresses = (Array.isArray(records) ? records : [])
         .map((entry) => {
           const address = normalizeOutboundIpAddress(entry?.address);
@@ -272,12 +323,17 @@ async function resolveHostnameForOutboundRequest(hostname, {
       if (addresses.length > 0) return addresses;
       lastError = createSafeOutboundError("OUTBOUND_DNS_EMPTY", "Host konnte nicht aufgelöst werden.");
     } catch (error) {
+      // The caller gave up: no further try, and the abort stays an abort.
+      if (error?.name === "AbortError") throw error;
       lastError = error;
     }
 
+    // A lookup that timed out still holds its thread; another try would hold a second one.
+    if (lastError?.code === "OUTBOUND_DNS_TIMEOUT") break;
     if (attempt < attempts && isRetryableDnsLookupError(lastError)) {
       // eslint-disable-next-line no-await-in-loop -- DNS retries wait for each other
       await waitForDnsRetry(retryDelayMs);
+      if (signal?.aborted) throw createAbortError();
     } else {
       break;
     }
@@ -494,7 +550,7 @@ async function safeFetch(rawUrl, {
     const hopUrl = internalUrl || currentUrl;
     const hopPolicy = internalUrl ? { ...policyOptions, [RADIO_INTERNAL_ROUTE]: true } : policyOptions;
     // eslint-disable-next-line no-await-in-loop -- each redirect hop depends on the one before
-    const target = await resolveSafeOutboundTarget(hopUrl, hopPolicy);
+    const target = await resolveSafeOutboundTarget(hopUrl, { ...hopPolicy, signal });
     let incoming;
     try {
       // eslint-disable-next-line no-await-in-loop -- each redirect hop depends on the one before
@@ -549,6 +605,7 @@ export {
   SafeOutboundError,
   isPublicOutboundAddress,
   normalizeOutboundIpAddress,
+  parseDnsLookupTimeoutMs,
   validateOutboundUrl,
   validateOutboundUrlWithDns,
   resolveSafeOutboundTarget,

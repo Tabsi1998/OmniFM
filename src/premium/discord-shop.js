@@ -20,6 +20,7 @@ import { ownerSettings } from "../lib/owner-settings-cache.js";
 import { discordShopSettings as readShopSettings, snowflake, tierForSku as tierOfSku } from "../lib/discord-shop-settings.js";
 import { isExpired, linkServerToLicense, unlinkServerFromLicense } from "./licenses.js";
 import { load, save } from "../premium-store.js";
+import { countFunnel } from "../services/funnel-metrics.js";
 
 export const DISCORD_LICENSE_PREFIX = "discord-";
 const RECONCILE_EVERY_MS = 6 * 60 * 60 * 1000;
@@ -61,7 +62,7 @@ function isRunning(fields, now) {
  * One entitlement, as Discord reported it, applied to the server's license.
  * Returns what happened: "linked", "updated", "ended", or why nothing did.
  */
-export function applyDiscordEntitlement(entitlement, { shop = discordShopSettings(), now = Date.now(), deleted = false } = {}) {
+export function applyDiscordEntitlement(entitlement, { shop = discordShopSettings(), now = Date.now(), deleted = false, count = countFunnel } = {}) {
   const fields = entitlementFields(entitlement);
   if (deleted) fields.deleted = true;
   const tier = tierForSku(fields.skuId, shop);
@@ -81,6 +82,15 @@ export function applyDiscordEntitlement(entitlement, { shop = discordShopSetting
   const current = data.serverEntitlements[fields.guildId];
   const previousLicenseId = existing?.previousLicenseId
     ?? (current?.licenseId && current.licenseId !== licenseId ? current.licenseId : null);
+  // The owner cockpit's funnel (#527): a new subscription, from a trial or not,
+  // and one that ran out; each counted once, not on every reconcile.
+  const funnel = (counter) => Promise.resolve(count(counter, { at: now })).catch(() => null);
+  if (!existing && running) {
+    funnel("paidStarted");
+    if (previousLicenseId && data.licenses[previousLicenseId]?.activatedBy === "trial") funnel("trialsConverted");
+  } else if (existing && !running && existing.active !== false) {
+    funnel("subscriptionsEnded");
+  }
   data.licenses[licenseId] = {
     ...(existing || {
       id: licenseId,

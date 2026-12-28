@@ -7,7 +7,7 @@ Closes #
 
 ## Verification
 
-- [ ] `python scripts/local_check.py --only repository,node,backend`
+- [ ] `python scripts/local_check.py --only repository,node,contract`
 - [ ] `python scripts/local_check.py --only frontend,extra`
 - [ ] New or changed behaviour has a test
 

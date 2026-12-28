@@ -2,9 +2,8 @@
 // SomaFM stations replaced (SomaFM blocks non-browser clients), http:// streams
 // moved to https://, path remnants and ?ref= tails dropped, expiring token removed.
 //
-// The rows live in station-catalog-migrations.json, so the FastAPI fallback
-// (backend/services/catalog.py) applies exactly the same list. Generated from the
-// before/after of stations.json. Row format:
+// The rows live in station-catalog-migrations.json (the FastAPI fallback read
+// the same file until #291). Generated from the before/after of stations.json. Row format:
 //   [key, fromUrl, toUrl]                    only the URL changes
 //   [key, fromUrl, toUrl, set, unset]        station replaced: extra fields to set / to remove
 //   [key, fromUrl, toUrl, set, unset, "561"] a later round (#561, 13 Nov 2026): its own id series,

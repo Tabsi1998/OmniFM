@@ -6,12 +6,14 @@
 // binaries (nothing is compiled on the server); the font is Outfit (OFL,
 // assets/fonts). Cards are cached; remote logos and covers go through the
 // SSRF-safe fetch with a size limit.
+import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
 
 import { botLocale, botTranslator, normalizeBotLanguage } from "./bot-i18n.js";
 import { safeFetch } from "./safe-outbound-http.js";
+import { resolveWebsiteUrl } from "../bot/runtime-links.js";
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
@@ -41,9 +43,36 @@ export function cardColor(value) {
 }
 
 /** Loads a remote image (https, public host, at most 2 MB); null when it does not work. */
-export async function fetchCardImage(url, { fetchImpl = safeFetch } = {}) {
+const BRAND_DIR = new URL("../../frontend/public/brand/", import.meta.url);
+const BRAND_FILE = /^\/brand\/([a-z0-9][a-z0-9._-]{0,80}\.png)$/i;
+
+/**
+ * A picture of this website's own /brand/ folder (the OmniFM Radio logo,
+ * #596) is read from the disk: the server may not reach its own public
+ * address. Anything else: null.
+ */
+async function ownBrandImage(text, website = resolveWebsiteUrl()) {
+  try {
+    const target = new URL(text);
+    if (target.origin !== new URL(String(website || "")).origin) return null;
+    const file = BRAND_FILE.exec(target.pathname)?.[1];
+    if (!file) return null;
+    const buffer = await fs.readFile(new URL(file, BRAND_DIR));
+    return buffer.length && buffer.length <= IMAGE_MAX_BYTES ? buffer : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {string | null | undefined} url
+ * @param {{ fetchImpl?: typeof safeFetch, website?: string }} [options]
+ */
+export async function fetchCardImage(url, { fetchImpl = safeFetch, website = undefined } = {}) {
   const text = String(url || "").trim();
   if (!/^https:\/\//i.test(text)) return null;
+  const own = await ownBrandImage(text, website);
+  if (own) return own;
   try {
     const response = await fetchImpl(text, { timeoutMs: IMAGE_TIMEOUT_MS });
     if (!response?.ok) return null;

@@ -53,7 +53,7 @@ function memoryDb(seed = {}) {
 
 const fakeResponse = (status, headers = {}, body = "") => new Response(body, { status, headers });
 
-test("station documents follow FastAPI's rules and keep the catalogue fields", async () => {
+test("station documents keep their rules and the catalogue fields", async () => {
   const doc = await stations.buildStationDocument({
     key: "Lounge.FM", name: "  Lounge FM ", url: PUBLIC_URL, tier: "PRO",
     color: "a1b2c3", logo: "https://cdn.example/logo.png", homepage: "http://insecure.example", country: "AT",

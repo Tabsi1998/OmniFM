@@ -5,6 +5,7 @@ import fs from "node:fs";
 import { fileStoresAllowed } from "./lib/store-policy.js";
 import { getDb, isConnected } from "./lib/db.js";
 import { log } from "./lib/logging.js";
+import { noteStreamStarted } from "./services/funnel-metrics.js";
 import { resolveRuntimeDataPath } from "./lib/runtime-data-path.js";
 import {
   emptyState,
@@ -318,6 +319,8 @@ export function startListeningSession(guildId, {
   };
 
   activeSessions.set(sessionKey, session);
+  // A server's first stream within 24 h of adding OmniFM counts for the funnel (#527).
+  noteStreamStarted(gid, { at: now }).catch(() => null);
   return session;
 }
 

@@ -17,6 +17,7 @@ import {
 } from "../listening-stats-store.js";
 import { getTopSongPlays } from "../song-plays-store.js";
 import { loadStations } from "../stations-store.js";
+import { withOmnifmRadioStation } from "./omnifm-radio-station.js";
 import { getDb, isConnected as isMongoConnected } from "../lib/db.js";
 import { DASHBOARD_URL, withLanguageParam } from "../bot/runtime-links.js";
 import { buildWeeklyDigestPayload } from "../bot/weekly-digest-panel.js";
@@ -61,7 +62,8 @@ async function loadWeeklyDigestReport(guildId, { now = new Date() } = {}) {
     sessions,
     snapshots,
     songPlays,
-    stations: loadStations()?.stations || {},
+    // OmniFM Radio by its name, where this server may see it (#596).
+    stations: withOmnifmRadioStation(loadStations()?.stations || {}, guildId),
     allTime: getGuildListeningStats(guildId) || {},
     now,
   });

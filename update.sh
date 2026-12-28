@@ -26,7 +26,6 @@ doctor() {
   log "Prüfe Deployment-Konfiguration (ohne Änderungen)..."
   [ -f "$ROOT/backend/.env" ] || { log "FEHLT: backend/.env"; failed=1; }
   [ -f "$ROOT/frontend/.env" ] || { log "FEHLT: frontend/.env"; failed=1; }
-  command -v python3 >/dev/null 2>&1 || { log "FEHLT: python3"; failed=1; }
   command -v node >/dev/null 2>&1 || { log "FEHLT: node"; failed=1; }
   command -v npm >/dev/null 2>&1 || { log "FEHLT: npm"; failed=1; }
   command -v curl >/dev/null 2>&1 || { log "FEHLT: curl"; failed=1; }
@@ -49,36 +48,14 @@ doctor() {
 }
 
 BACKEND_PORT_VALUE="${BACKEND_PORT:-8001}"
-VENV_PY="$ROOT/.venv/bin/python"
 
 has_systemd() {
   command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]
 }
 
-mongo_url_from_env() {
-  grep -E '^MONGO_URL=' "$ROOT/backend/.env" 2>/dev/null | head -n1 | cut -d '=' -f2- | sed -e 's/^"//' -e 's/"$//'
-}
-
+# MONGO_URL from backend/.env: the answer and the collections per database.
 mongo_ping() {
-  local url
-  url="$(mongo_url_from_env)"
-  url="${url:-mongodb://127.0.0.1:27017}"
-  if [ ! -x "$VENV_PY" ]; then
-    printf 'MongoDB-Ping nicht moeglich: Python-venv fehlt (./start.sh ausfuehren).\n'
-    return 1
-  fi
-  MONGO_URL="$url" "$VENV_PY" -c 'import os
-from pymongo import MongoClient
-url = os.environ["MONGO_URL"]
-client = MongoClient(url, serverSelectionTimeoutMS=1500)
-client.admin.command("ping")
-host = url.split("@")[-1]
-print(f"MongoDB antwortet ({host})")
-for name in sorted(client.list_database_names()):
-    if name in ("admin", "config", "local"):
-        continue
-    db = client[name]
-    print(f"  {name}: {len(db.list_collection_names())} Collections")'
+  ( cd "$ROOT" && node scripts/database.mjs status )
 }
 
 service_lines() {
@@ -207,10 +184,11 @@ rollback_update() {
   local confirm="${1:-}" current line at from to answer
   [ -d "$ROOT/.git" ] || die "Kein Git-Repository - ein Rollback ist nicht moeglich."
   current="$(git -C "$ROOT" rev-parse HEAD)"
-  line="$(awk -v cur="$current" '$3 == cur && $4 != "rollback" { found = $0 } END { print found }' "$UPDATE_HISTORY" 2>/dev/null || true)"
+  # Lines whose update changed nothing (a retry after a failed start, or
+  # an older update.sh) do not hide the update that brought the code.
+  line="$(awk -v cur="$current" '$3 == cur && $2 != $3 && $4 != "rollback" { found = $0 } END { print found }' "$UPDATE_HISTORY" 2>/dev/null || true)"
   [ -n "$line" ] || die "Fuer den laufenden Stand ${current:0:7} steht kein Update in $UPDATE_HISTORY. Ein Rollback geht nur auf einen Stand, den ./update.sh ersetzt hat."
   read -r at from to _ <<<"$line"
-  [ "$from" != "$to" ] || die "Das letzte Update hat den Code nicht geaendert; es gibt nichts zurueckzurollen."
   git -C "$ROOT" cat-file -e "${from}^{commit}" 2>/dev/null || die "Der vorige Stand ${from:0:7} ist im Repository nicht mehr vorhanden."
   git -C "$ROOT" diff --quiet HEAD -- || die "Lokale Git-Aenderungen vorhanden. Erst sichern, dann zurueckrollen."
 
@@ -227,11 +205,67 @@ rollback_update() {
     case "$answer" in j|J|ja|Ja|y|Y) ;; *) die "Abgebrochen, nichts veraendert." ;; esac
   fi
 
+  # #284: a version from before the encryption reads the owner console's
+  # secrets in plain text; this version, which sealed them, opens them.
+  if grep -q 'encrypt-secrets' "$ROOT/scripts/database.mjs" 2>/dev/null \
+    && ! git -C "$ROOT" show "$from:scripts/database.mjs" 2>/dev/null | grep -q 'encrypt-secrets'; then
+    log "Die Zielversion kennt keine verschluesselten Geheimnisse; speichere sie wieder im Klartext..."
+    ( cd "$ROOT" && node scripts/database.mjs decrypt-secrets ) \
+      || die "Geheimnisse konnten nicht entschluesselt werden; nichts zurueckgesetzt."
+  fi
+
   git -C "$ROOT" reset --hard "$from" >/dev/null
   printf '%s %s %s rollback\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$to" "$from" >> "$UPDATE_HISTORY"
   log "Code zurueckgesetzt auf $(git -C "$ROOT" log -1 --format='%h %s' | head -c 100). Starte neu..."
   ./start.sh
   log "Rollback abgeschlossen. Das naechste ./update.sh holt wieder den neuesten Stand - erst updaten, wenn der Fehler behoben ist."
+}
+
+# backend/.env and frontend/.env into .update-backups/config/<time>[-<label>]/;
+# sets BACKUP_DIR to that directory.
+backup_config() {
+  local dir config_file
+  dir="$ROOT/.update-backups/config/$(date -u +%Y%m%dT%H%M%SZ)${1:+-$1}"
+  mkdir -p "$dir"
+  for config_file in backend/.env frontend/.env; do
+    if [ -f "$ROOT/$config_file" ]; then
+      mkdir -p "$dir/$(dirname "$config_file")"
+      cp -p "$ROOT/$config_file" "$dir/$config_file"
+    fi
+  done
+  log "Konfigurations-Backup: $dir"
+  BACKUP_DIR="$dir"
+}
+
+# A new OMNIFM_TOKEN_KEY for the secrets in MongoDB (#284). OmniFM stops,
+# everything is sealed again with the new key, OmniFM starts. Until the end
+# the old key stays as OMNIFM_TOKEN_KEY_PREVIOUS, so an interrupted change
+# loses nothing and the next --rotate-key finishes it.
+rotate_key() {
+  local confirm="${1:-}" answer
+  echo "== Neuer Schluessel fuer die Geheimnisse (OMNIFM_TOKEN_KEY) =="
+  echo "OmniFM wird dafuer kurz gestoppt. Bot-Tokens, Passwoerter und die Discord-Zugaenge der Linked Roles werden mit dem neuen Schluessel neu verschluesselt."
+  if [ "$confirm" != "--yes" ]; then
+    read -r -p "Jetzt wechseln? [j/N] " answer || answer=""
+    case "$answer" in j|J|ja|Ja|y|Y) ;; *) die "Abgebrochen, nichts veraendert." ;; esac
+  fi
+  # A key that already does not open the secrets stops here, while OmniFM
+  # still runs and backend/.env is untouched: after the stop, start.sh would
+  # refuse to start with it.
+  ( cd "$ROOT" && node scripts/database.mjs check-secrets ) \
+    || die "Der Schluessel in backend/.env oeffnet die Geheimnisse nicht; nichts geaendert, OmniFM laeuft weiter."
+  # The old key still opens older MongoDB backups; the new one everything after.
+  backup_config "vor-schluesselwechsel"
+  "$ROOT/stop.sh" || true
+  if ! ( cd "$ROOT" && node scripts/database.mjs rotate-key ); then
+    backup_config "schluesselwechsel-unfertig"
+    log "Schluesselwechsel nicht fertig. OmniFM startet trotzdem wieder (beide Schluessel oeffnen alles); ./update.sh --rotate-key setzt den Wechsel fort."
+    ./start.sh
+    exit 1
+  fi
+  backup_config "neuer-schluessel"
+  ./start.sh
+  log "Schluesselwechsel abgeschlossen. Den neuen Schluessel (backend/.env) zusaetzlich ausserhalb des Servers sichern."
 }
 
 cleanup_logs() {
@@ -251,7 +285,7 @@ cleanup_logs() {
   du -sh "$ROOT/.update-backups" 2>/dev/null || echo "  (keine Backups vorhanden)"
 }
 
-USAGE="Nutzung: ./update.sh | --doctor | --status [quick|health|local-logs|mongo|storage|backup] | --show-bots | --cleanup [dry-run|run] | --rollback [--yes]"
+USAGE="Nutzung: ./update.sh | --doctor | --status [quick|health|local-logs|mongo|storage|backup] | --show-bots | --cleanup [dry-run|run] | --rollback [--yes] | --rotate-key [--yes]"
 case "${1:-}" in
   --doctor)
     [ "$#" -eq 1 ] || die "--doctor akzeptiert keine weiteren Argumente."
@@ -272,6 +306,10 @@ case "${1:-}" in
     ;;
   --rollback)
     rollback_update "${2:-}"
+    exit 0
+    ;;
+  --rotate-key)
+    rotate_key "${2:-}"
     exit 0
     ;;
   "")
@@ -302,15 +340,7 @@ on_update_exit() {
 }
 trap on_update_exit EXIT
 
-BACKUP_DIR="$ROOT/.update-backups/config/$(date -u +%Y%m%dT%H%M%SZ)"
-mkdir -p "$BACKUP_DIR"
-for config_file in backend/.env frontend/.env; do
-  if [ -f "$ROOT/$config_file" ]; then
-    mkdir -p "$BACKUP_DIR/$(dirname "$config_file")"
-    cp -p "$ROOT/$config_file" "$BACKUP_DIR/$config_file"
-  fi
-done
-log "Konfigurations-Backup: $BACKUP_DIR"
+backup_config
 
 # Runtime fallback files and MongoDB are production data. Create both
 # snapshots before touching Git or dependencies. A failed database backup is a
@@ -362,10 +392,18 @@ else
 fi
 
 log "Bereite Update vor und starte Frontend, API und Discord-Runtime gemeinsam neu..."
-./start.sh
-if [ -n "${PRE_PULL_REV:-}" ]; then
+# Recorded before the start: when it fails (start.sh may already have stopped
+# the old version and sealed the secrets), --rollback still finds the way back
+# and opens the secrets again for a version before #284.
+if [ -n "${PRE_PULL_REV:-}" ] && [ "$PRE_PULL_REV" != "$(git rev-parse HEAD)" ]; then
   mkdir -p "$(dirname "$UPDATE_HISTORY")"
   printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PRE_PULL_REV" "$(git rev-parse HEAD)" >> "$UPDATE_HISTORY"
+fi
+if ! ./start.sh; then
+  if [ -n "${PRE_PULL_REV:-}" ] && [ "$PRE_PULL_REV" != "$(git rev-parse HEAD)" ]; then
+    die "Start der neuen Version fehlgeschlagen (Log oben). Zurueck auf den vorigen Stand: ./update.sh --rollback"
+  fi
+  die "Start fehlgeschlagen (Log oben)."
 fi
 
 bot_running() {

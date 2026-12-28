@@ -2,7 +2,7 @@
 // first voice connection of a session.
 // BotRuntime methods, moved out of runtime.js unchanged (#210) and mixed into
 // BotRuntime.prototype there, so `this` is the runtime as before.
-import { ChannelType, PermissionFlagsBits, MessageFlags } from "discord.js";
+import { ActivityType, ChannelType, PermissionFlagsBits, MessageFlags } from "discord.js";
 import { joinVoiceChannel, VoiceConnectionStatus, entersState } from "@discordjs/voice";
 import { log } from "../../lib/logging.js";
 import { clipText } from "../../lib/helpers.js";
@@ -11,6 +11,7 @@ import { BRAND } from "../../config/plans.js";
 import { getDefaultLanguage } from "../../i18n.js";
 import { buildVoiceChannelAccessMessage } from "../../lib/user-facing-setup.js";
 import { buildRuntimePresenceActivity } from "../runtime-presence.js";
+import { omnifmRadioLiveActivity, omnifmRadioLiveForStatus } from "../../services/omnifm-radio-live-view.js";
 import { getRuntimeConnectedChannelId } from "../runtime-live-state.js";
 import { renderVoiceStatusTemplate, voiceStatusTemplateIsLive } from "../../lib/voice-status-template.js";
 import { globalSeason, seasonVoiceEmoji, serverSeason, withSeasonPresence } from "../season-look.js";
@@ -21,6 +22,11 @@ import {
   VOICE_CHANNEL_STATUS_REFRESH_MS,
 } from "../runtime-shared.js";
 import { botTranslator, normalizeBotLanguage } from "../../lib/bot-i18n.js";
+
+/** OmniFM 1: the first worker (slot 1; the monolith marks it), the bot every server has (#593). */
+function isFirstWorker(runtime) {
+  return runtime.role === "worker" && (Number(runtime.workerSlot || 0) === 1 || runtime.firstWorker === true);
+}
 
 const voiceMethods = {
   async validateVoiceChannelAccess(guild, channel, { language = null, workerName = "" } = {}) {
@@ -204,6 +210,11 @@ const voiceMethods = {
   },
 
   buildPresenceActivity() {
+    // #595: while OmniFM Radio is live, OmniFM 1 shows the show instead.
+    if (isFirstWorker(this)) {
+      const live = omnifmRadioLiveActivity(omnifmRadioLiveForStatus(), ActivityType.Custom);
+      if (live) return live;
+    }
     // #426: the season in front, the same on every server (only the owner's main switch).
     return withSeasonPresence(buildRuntimePresenceActivity(this), globalSeason());
   },

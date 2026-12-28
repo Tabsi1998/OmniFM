@@ -6,6 +6,25 @@ folgt [SemVer](https://semver.org/lang/de/): Die erste Zahl steigt bei
 Funktionen, die dritte bei reinen Fehlerbehebungen. Wie ein Release entsteht,
 steht in `scripts/release.mjs`.
 
+## Unveröffentlicht
+
+### Verbessert
+
+- **Willkommensnachricht nach dem Einladen:** Sie nennt jetzt die wichtigsten
+  Befehle (`/play`, `/stop`, `/setup`, `/help`) und kommt nur einmal je
+  Server. Wird OmniFM innerhalb der 30 Tage wieder eingeladen, bleibt sie
+  aus. Abschalten für alle Server weiter mit `ONBOARDING_MESSAGE_ENABLED=0`.
+  (#637)
+
+### Behoben
+
+- **DNS-Zeitgrenze für ausgehende Abrufe:** Eine hängende Namensauflösung
+  hält Wiedergabe, Failback, Now-Playing und den Stream-Test nicht mehr
+  fest. Nach `DNS_LOOKUP_TIMEOUT_MS` (Standard 7 s, 500 ms bis 30 s) gibt
+  der Abruf auf; eine abgelaufene Auflösung wird nicht wiederholt, den
+  nächsten Versuch übernimmt die Reconnect-Logik. Ein Abbruch durch den
+  Aufrufer beendet auch die Auflösung sofort. (#573)
+
 ## 3.21.0 – 2026-11-18
 
 Eigene Sender lassen sich jetzt bearbeiten und vor dem Speichern testen.

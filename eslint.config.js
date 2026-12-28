@@ -57,6 +57,16 @@ export default [
     },
   },
   {
+    // vendor/node-pre-gyp-tar (#618): a CommonJS package npm links in.
+    files: ["vendor/**/*.js"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "commonjs",
+      globals: { ...globals.node },
+    },
+    rules: sharedRules,
+  },
+  {
     // The service worker (#305): a classic script in the worker's scope; the
     // `module` check at its end only serves the tests.
     files: ["frontend/public/sw.js"],

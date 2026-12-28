@@ -8,8 +8,10 @@ set -euo pipefail
 
 apt-get update -qq >/dev/null
 apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null
-mkdir -p /app/scripts /app/src/lib
+mkdir -p /app/scripts /app/src/lib /app/vendor/node-pre-gyp-tar
 cp /src/package.json /src/package-lock.json /app/
+# The Opus installer's tar (#618).
+cp /src/vendor/node-pre-gyp-tar/package.json /src/vendor/node-pre-gyp-tar/index.js /app/vendor/node-pre-gyp-tar/
 cp -r /src/scripts/jingle-prototype /app/scripts/
 cp /src/src/lib/jingle-mixer.js /app/src/lib/
 cd /app

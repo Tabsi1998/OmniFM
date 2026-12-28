@@ -14,6 +14,7 @@ import { getDb, isConnected } from "../lib/db.js";
 import { log } from "../lib/logging.js";
 import { buildInviteUrlForRuntime } from "../lib/api-helpers.js";
 import { deleteGuildSettings } from "../lib/guild-settings.js";
+import { deleteGuildWelcome, expireGuildWelcome } from "../guild-welcome-store.js";
 import { recordOwnerAudit } from "../lib/owner-audit-store.js";
 import * as ui from "../discord/ui/index.js";
 import {
@@ -79,6 +80,7 @@ export async function purgeServerData(guildId, { client = null } = {}) {
   const database = db();
   const counts = {};
   counts.settings = await deleteGuildSettings(gid);
+  counts.welcome = await deleteGuildWelcome(gid);
   clearGuildStations(gid);
   resetCommandPermissions(gid);
   clearGuildLanguage(gid);
@@ -129,7 +131,10 @@ function dmPayload({ language, guildName, deleteAfter, inviteUrl }) {
  */
 export async function handleCommanderGuildLeft(runtime, guild, { now = new Date() } = {}) {
   const guildId = String(guild?.id || "").trim();
-  if (!guildId || !(await hasServerData(guildId))) return { recorded: false };
+  if (!guildId) return { recorded: false };
+  // The welcome mark (#637) is no data to announce; it goes after the 30 days on its own.
+  await expireGuildWelcome(guildId, now);
+  if (!(await hasServerData(guildId))) return { recorded: false };
   const { created, departure } = await recordGuildDeparture({ guildId, guildName: guild?.name, now });
   if (!created) return { recorded: true, notified: false };
   let notified = false;

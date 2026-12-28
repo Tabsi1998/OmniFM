@@ -23,6 +23,7 @@ import {
 } from "../services/server-data-retention.js";
 import { startYearReviewService } from "../services/year-review.js";
 import { startDiscordShopSync } from "../premium/discord-shop.js";
+import { noteGuildJoined, noteGuildLeft } from "../services/funnel-metrics.js";
 import { startChartsPostService } from "../services/charts.js";
 import { startStatusPostService } from "../services/status-posts.js";
 import { isRuntimeVoiceConnected } from "./runtime-live-state.js";
@@ -227,6 +228,8 @@ class BotRuntime extends RuntimeMixinBase {
           if (!allowed) return;
           // Back on a server within its 30 days: its data stays (#285).
           handleCommanderGuildJoined(guild?.id).catch(() => null);
+          // The owner cockpit's funnel counts it (#527).
+          noteGuildJoined(guild?.id).catch(() => null);
           this.sendGuildOnboardingMessage(guild).catch((err) => {
             log("WARN", `[${this.config.name}] Onboarding-Nachricht fehlgeschlagen: ${err?.message || err}`);
           });
@@ -247,6 +250,7 @@ class BotRuntime extends RuntimeMixinBase {
         handleCommanderGuildLeft(this, guild).catch((err) => {
           log("WARN", `[${this.config.name}] Entfernen von ${guild?.id} nicht vermerkt: ${err?.message || err}`);
         });
+        noteGuildLeft(guild?.id).catch(() => null);
       }
       this.resetGuildRuntimeState(guild?.id);
     });

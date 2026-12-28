@@ -54,6 +54,7 @@ function answerFor(url) {
     return { notices: [{ id: 'a1b2c3d4e5f60718', kind: 'maintenance', title: 'Server-Update', message: '', impact: 'maintenance', startsAt: '2026-09-28T08:00:00.000Z', endsAt: '2026-09-28T09:00:00.000Z', resolvedAt: null }] };
   }
   if (route === '/api/owner/status') return { checks: [], checkedAt: null };
+  if (route === '/api/owner/funnel') return { available: true, days: 30, since: '2026-12-01', stages: { guildsJoined: 4, firstStream24h: 3, trialsStarted: 1, paidStarted: 0, trialsConverted: 0, guildsLeft: 1, subscriptionsEnded: 0 }, activeWeeks: [{ from: '2026-12-02', to: '2026-12-08', servers: 3 }] };
   if (route === '/api/admin/config') return { charts: { postEnabled: false, channelId: '', language: 'de' } };
   return {};
 }

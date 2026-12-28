@@ -186,6 +186,8 @@ const workerConfigs = botConfigs.filter((_, idx) => idx !== resolvedCommanderInd
 
 // Create worker runtimes first (so WorkerManager can reference them)
 const workerRuntimes = workerConfigs.map((config) => new BotRuntime(config, { role: "worker" }));
+// The monolith gives its workers no slot; OmniFM 1 still has to know it is the first (#595).
+if (workerRuntimes[0]) workerRuntimes[0].firstWorker = true;
 const workerManager = new WorkerManager(workerRuntimes);
 
 // Create commander runtime with worker manager reference
@@ -257,13 +259,13 @@ for (const runtime of startedRuntimes) {
   }
 }
 
-// ---- Optional Node web server ----
-// Production uses FastAPI :8001; keep this available only for explicit legacy
-// or test entrypoints that opt in.
+// ---- Node web server ----
+// The commander's API behind the public entry (src/lib/commander-api.js);
+// off only where WEB_SERVER_ENABLED=0.
 const webServerEnabled = String(process.env.WEB_SERVER_ENABLED ?? "1").trim() !== "0";
 const webServer = webServerEnabled ? startWebServer(runtimes) : null;
 if (!webServerEnabled) {
-  log("INFO", "Node-Webserver deaktiviert; FastAPI ist das produktive HTTP-Backend.");
+  log("INFO", "Node-Webserver deaktiviert (WEB_SERVER_ENABLED=0): Dashboard und Login antworten nicht.");
 }
 
 // ---- Runtime Health Reporter (echte Metriken -> MongoDB für Owner-Dashboard) ----

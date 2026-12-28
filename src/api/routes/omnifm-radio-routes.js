@@ -1,5 +1,5 @@
 // OmniFM Radio (#592) on the Node API of the commander; the public entry
-// and FastAPI forward /api/radio and /api/owner there.
+// forwards /api/radio and /api/owner there.
 //   POST /api/radio/webhook            AzuraCast "Generic Web Hook" (now-playing JSON)
 //   GET  /api/owner/radio              live state, last shows, webhook on/off
 //   POST /api/owner/radio/test-show    { action: "start" | "end" } the console's test show

@@ -1,9 +1,8 @@
 // ============================================================
-// OmniFM: the owner console's API on Node (#288), FastAPI's contract
+// OmniFM: the owner console's API on Node (#288)
 // ============================================================
 // The owner console is the React app (frontend, /admin). These routes answer
-// it exactly like FastAPI's backend/routers/admin*.py, on the same MongoDB
-// collections. Access like FastAPI's _admin_guard(): the owner token
+// it from the MongoDB collections the bots share. Access: the owner token
 // (API_ADMIN_TOKEN) in X-Admin-Token or "Authorization: Bearer"; no cookie,
 // no ?token= in the address. 503 without a configured token, else 401.
 //
@@ -46,10 +45,13 @@ import {
   OWNER_CONFIG_SECTIONS,
   configSectionFrom,
   loadOwnerConfigRaw,
+  loadOwnerConfigStored,
   mergedSectionForSave,
   ownerConfigResponse,
   sectionResponse,
 } from "../../lib/owner-config.js";
+import { SecretKeyError, sealOwnerSecrets } from "../../lib/stored-secrets.js";
+import { tokenKeyFrom } from "../../lib/token-crypto.js";
 import { licenseRows, parseIntLike } from "../../lib/owner-licenses.js";
 import {
   FAILOVER_HISTORY_EVENTS,
@@ -178,7 +180,7 @@ export function createAdminRoutesHandler(deps) {
     return String(resolveAdminToken?.() || ADMIN_TOKEN || "").trim();
   }
 
-  /** The owner token from X-Admin-Token or "Authorization: Bearer", like FastAPI's is_admin_request(). */
+  /** The owner token from X-Admin-Token or "Authorization: Bearer". */
   function getAdminTokenFromRequest(req) {
     const headerToken = String(req.headers?.["x-admin-token"] || "").trim();
     if (headerToken) return headerToken;
@@ -209,7 +211,7 @@ export function createAdminRoutesHandler(deps) {
     };
   }
 
-  /** The checks of POST /api/admin/integrations/test, like FastAPI's check_all(). */
+  /** The checks of POST /api/admin/integrations/test. */
   async function runIntegrationTests(names, sendTestAlert) {
     const raw = await loadOwnerConfigRaw();
     const db = isConnected() ? getDb() : null;
@@ -296,7 +298,7 @@ export function createAdminRoutesHandler(deps) {
 
   function auditOwnerAction(req, event) {
     try {
-      // The person behind the request (#283): the Discord account, or "owner" for the script token like FastAPI.
+      // The person behind the request (#283): the Discord account, or "owner" for the script token.
       return recordOwnerAudit({
         actor: req.ownerIdentity?.actor || "owner",
         ...event,
@@ -331,7 +333,7 @@ export function createAdminRoutesHandler(deps) {
     const { req, res, requestUrl } = context;
     const pathname = requestUrl?.pathname || "";
 
-    // POST /api/admin/login: the owner console checks its token (#288, like FastAPI).
+    // POST /api/admin/login: the owner console checks its token (#288).
     if (pathname === "/api/admin/login") {
       if (req.method !== "POST") { methodNotAllowed(res, ["POST"]); return true; }
       if (!resolveConfiguredAdminToken()) {
@@ -420,7 +422,7 @@ export function createAdminRoutesHandler(deps) {
       return true;
     }
 
-    // ---- Monitoring, overview and logs with FastAPI's contract (#288) ----
+    // ---- Monitoring, overview and logs (#288) ----
     const monitoringDb = () => (isConnected() ? getDb() : null);
 
     // GET /api/admin/overview
@@ -632,7 +634,7 @@ export function createAdminRoutesHandler(deps) {
       return true;
     }
 
-    // GET/PUT /api/admin/config: the owner console's settings (#288, same contract as FastAPI)
+    // GET/PUT /api/admin/config: the owner console's settings (#288)
     if (pathname === "/api/admin/config") {
       if (req.method === "GET") {
         sendJson(res, 200, ownerConfigResponse(await loadOwnerConfigRaw()));
@@ -685,8 +687,10 @@ export function createAdminRoutesHandler(deps) {
         return true;
       }
       try {
-        const raw = await loadOwnerConfigRaw();
-        const next = section === "access" ? saveData : mergedSectionForSave(raw, section, saveData);
+        // Merged with the stored, sealed values: a secret sent back masked
+        // keeps its sealed value; new ones are sealed before they are written (#284).
+        const raw = await loadOwnerConfigStored();
+        const next = sealOwnerSecrets(section === "access" ? saveData : mergedSectionForSave(raw, section, saveData), tokenKeyFrom(), { stored: raw });
         await getDb().collection("owner_config").updateOne({ _id: OWNER_CONFIG_ID }, { $set: { [section]: next } }, { upsert: true });
         // A new Discord login or plan price works at once, not only after the next sync.
         if (section === "system") await syncDiscordOauthFromOwnerConfig().catch(() => false);
@@ -695,7 +699,9 @@ export function createAdminRoutesHandler(deps) {
         sendJson(res, 200, { ok: true, section, data: sectionResponse({ ...raw, [section]: next }, section) });
       } catch (err) {
         auditOwnerAction(req, { action: "config.update", status: "failed", target: section, summary: err?.message || "Speichern fehlgeschlagen" });
-        sendJson(res, 500, { error: "Speichern fehlgeschlagen." });
+        // Without the key nothing secret is stored, not even in plain text.
+        if (err instanceof SecretKeyError) sendJson(res, 503, { error: err.message });
+        else sendJson(res, 500, { error: "Speichern fehlgeschlagen." });
       }
       return true;
     }
