@@ -96,6 +96,12 @@ function PrivacySection({ legal, privacy }) {
       logDays: retention.logDays || 14,
       songHistoryMaxPerGuild: retention.songHistoryMaxPerGuild || 100,
     })],
+    ['backups', sections.backupsTitle, sections.backupsBody({
+      daily: retention.backupDailyDays ?? 14,
+      weekly: retention.backupWeeklyWeeks ?? 8,
+      monthly: retention.backupMonthlyMonths ?? 6,
+      updateMaxDays: retention.updateBackupMaxDays ?? 90,
+    })],
     ['basis', sections.basisTitle, sections.basisBody],
     ['voluntary', sections.voluntaryTitle, sections.voluntaryBody],
     ['rights',sections.rightsTitle, sections.rightsBody, sections.rightsItems],

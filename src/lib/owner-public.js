@@ -17,6 +17,7 @@ import {
 } from "./owner-monitoring.js";
 import { parseIntLike } from "./owner-licenses.js";
 import { roundHalfEven } from "./helpers.js";
+import { retentionFromEnv, snapshotRetentionFromEnv } from "../../scripts/rotate-backups.mjs";
 import { isPublicOrigin, pickPublicOrigin, webDomainOrigin } from "./public-origin.js";
 import { safeFetch } from "./safe-outbound-http.js";
 import { uploadIdOf } from "./uploaded-pictures.js";
@@ -140,6 +141,7 @@ function consoleFirst(raw, env) {
 export function privacyNotice(raw, env = process.env) {
   const legal = legalNotice(raw, env).legal;
   const pick = consoleFirst(raw, env);
+  const backups = retentionFromEnv(env);
   const botId = text(directorySetting(raw, "discordBotList", "botId", "DISCORDBOTLIST_BOT_ID", "", env) || env.BOT_1_CLIENT_ID);
   const controller = {
     name: pick("providerName", "PRIVACY_CONTROLLER_NAME") || legal.providerName,
@@ -193,6 +195,11 @@ export function privacyNotice(raw, env = process.env) {
       songHistoryMaxPerGuild: parseIntLike(systemSetting(raw, "songHistory", "maxPerGuild", "SONG_HISTORY_MAX_PER_GUILD", 100, env), 100),
       listeningStatsEnabled: true,
       scheduledEventsEnabled: true,
+      // The rules scripts/rotate-backups.mjs deletes by, read the same way (#525).
+      backupDailyDays: backups.daily,
+      backupWeeklyWeeks: backups.weekly,
+      backupMonthlyMonths: backups.monthly,
+      updateBackupMaxDays: snapshotRetentionFromEnv(env).maxDays,
     },
     missingCoreFields,
     isConfigured: missingCoreFields.length === 0,

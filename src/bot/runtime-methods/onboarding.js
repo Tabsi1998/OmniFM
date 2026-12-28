@@ -8,6 +8,7 @@ import { log } from "../../lib/logging.js";
 import { clipText } from "../../lib/helpers.js";
 import { getTier } from "../../core/entitlements.js";
 import { updateGuildSettings } from "../../lib/guild-settings.js";
+import { markGuildWelcomeSent, recallGuildWelcome } from "../../guild-welcome-store.js";
 import { buildInviteUrl } from "../../bot-config.js";
 import { buildNoticePayload } from "../commands/command-helpers.js";
 import {
@@ -130,12 +131,23 @@ const onboardingMethods = {
     if (!ONBOARDING_MESSAGE_ENABLED) return;
     if (!guild?.id) return;
 
+    // Removed and invited again within the 30 days: the server already had
+    // its welcome (#637). Without a database the welcome comes as before.
+    if (await recallGuildWelcome(guild.id)) {
+      log("INFO", `[${this.config.name}] Onboarding: ${guild.id} hatte die Willkommensnachricht schon.`);
+      return;
+    }
+
     const channel = await this.resolveOnboardingChannel(guild);
     if (!channel) {
       log("INFO", `[${this.config.name}] Onboarding: kein System- oder Bot-Kanal auf ${guild.id}, Einrichtung bleibt bei /setup.`);
       return;
     }
     await channel.send(this.buildOnboardingMessagePayload(guild));
+    const marked = await markGuildWelcomeSent(guild.id);
+    if (!marked.ok && marked.error !== "db_unavailable") {
+      log("INFO", `[${this.config.name}] Onboarding: Willkommensnachricht auf ${guild.id} nicht vermerkt (${marked.error}).`);
+    }
   },
 
   /** /setup and the welcome button: the private setup, for server managers. */

@@ -281,7 +281,7 @@ cleanup_logs() {
     fi
   done < <(find "$ROOT/logs" -type f \( -name 'bot-*.log' -o -name 'error-*.log' \) -mtime "+$days" 2>/dev/null | sort)
   [ "$found" -eq 1 ] || echo "Nichts zu bereinigen."
-  echo "MongoDB- und Runtime-Backups duennt der naechtliche Backup-Timer aus (14 Tage, 8 Wochen, 6 Monate):"
+  echo "Backups duennen der naechtliche Backup-Timer und jedes Update aus (14 Tage, 8 Wochen, 6 Monate; Update-Backups 5 Staende, hoechstens 90 Tage):"
   du -sh "$ROOT/.update-backups" 2>/dev/null || echo "  (keine Backups vorhanden)"
 }
 
@@ -422,6 +422,18 @@ else
   log "Ohne laufenden Bot ändern sich Discord-Embeds NICHT — alte Nachrichten bleiben alt."
   UPDATE_NOTE="ACHTUNG: Discord-Bot läuft NICHT."
 fi
+
+# Without the nightly timer (no systemd, a second instance) nothing else
+# thins the backups out; the same rules as the timer apply (#525).
+log "Duenne alte Backups aus..."
+{
+  node "$ROOT/scripts/rotate-backups.mjs" --env-file "$ROOT/backend/.env" \
+    "$ROOT/.update-backups/mongodb" "$ROOT/.update-backups/runtime-data" \
+    && node "$ROOT/scripts/rotate-backups.mjs" --snapshots --keep-newest --keys-for "$ROOT/.update-backups/mongodb" \
+      --env-file "$ROOT/backend/.env" "$ROOT/.update-backups/config" \
+    && node "$ROOT/scripts/rotate-backups.mjs" --snapshots --env-file "$ROOT/backend/.env" \
+      "$ROOT/.update-backups/runtime-root"
+} || log "WARNUNG: Alte Backups konnten nicht ausgeduennt werden; das Update selbst ist fertig."
 
 log "Update abgeschlossen."
 notify_update ok "$UPDATE_NOTE"
