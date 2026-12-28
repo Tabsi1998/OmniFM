@@ -118,6 +118,27 @@ test("no session, a wrong value, the wrong channel or a blocked role change noth
   assert.equal(calls.length, 0);
 });
 
+test("a worker's status is read fresh: a bot that just moved away stays untouched", async () => {
+  const calls = [];
+  const { call, auth } = await setup();
+  const moving = worker("bot-2", { channelId: CHANNEL, playing: true, stationKey: "a", volume: 80 }, calls);
+  const refreshes = [];
+  const boss = commander();
+  boss.workerManager = {
+    async refreshRemoteStates(options) {
+      refreshes.push(options);
+      // The heartbeat in MongoDB already says: bot-2 plays in another channel now.
+      moving.getPublicStatus = () => ({ name: "OmniFM bot-2", botId: "bot-2", guildDetails: [{ guildId: GUILD, channelId: ELSEWHERE, playing: true, stationKey: "a" }] });
+    },
+  };
+
+  const res = await call("POST", "/api/activity/volume", { headers: auth, runtimes: [boss, moving], body: { ...here, botId: "bot-2", volume: 30 } });
+  assert.deepEqual(refreshes, [{ force: true }]);
+  assert.equal(res.status, 404);
+  assert.equal(res.body.error, "no_stream");
+  assert.deepEqual(calls, []);
+});
+
 test("a bot that cannot set it answers an error, not ok", async () => {
   const { call, auth } = await setup();
   const failing = { ...worker("bot-2", { channelId: CHANNEL, playing: true, stationKey: "a" }, []), setVolumeInGuild: async () => ({ ok: false, error: "boom" }) };

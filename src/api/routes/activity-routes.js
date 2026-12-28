@@ -239,6 +239,10 @@ export function createActivityRoutes({
         return true;
       }
       // Only a bot that plays in this very channel; never one elsewhere on the server.
+      // A worker's channel comes from its last status: read it fresh, like /setvolume,
+      // so a bot that just moved is not changed in its new channel.
+      const commander = runtimes.find((runtime) => runtime?.role === "commander");
+      await Promise.resolve(commander?.workerManager?.refreshRemoteStates?.({ force: true })).catch(() => null);
       const botId = String(body?.botId || "");
       const target = listChannelPlayback(runtimes, guildId, channelId).find((row) => row.botId === botId) || null;
       if (!target || typeof target.runtime?.setVolumeInGuild !== "function") {
