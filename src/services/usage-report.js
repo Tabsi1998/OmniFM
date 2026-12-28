@@ -104,18 +104,20 @@ export async function readUsageReport({
   if (!db) return { available: false };
   const week = reportWeekDays(now, 1);
   const before = reportWeekDays(now, 2);
+  const stations = catalog || publicCatalog();
+  const stationQuery = { minServers: 1, stationKeys: Object.keys(stations) };
   const [funnelRows, current, previous, stationWeek, stationBefore, health, licenses] = await Promise.all([
     db.collection("funnel_daily").find({ _id: { $gte: week.from, $lte: week.to } }).toArray(),
     listeningOf(db, week),
     listeningOf(db, before),
-    stationRows(db, week, { minServers: 1 }),
-    stationRows(db, before, { minServers: 1 }),
+    stationRows(db, week, stationQuery),
+    stationRows(db, before, stationQuery),
     readRuntimeHealthFresh(db, { now }),
     loadLicenses(),
   ]);
   const funnel = sumWeekFunnel(funnelRows, week);
   const live = liveRuntimeTotals(health);
-  const topStations = rankStations(stationWeek, stationBefore, catalog || publicCatalog(), { minServers: 1, size: REPORT_STATIONS })
+  const topStations = rankStations(stationWeek, stationBefore, stations, { minServers: 1, size: REPORT_STATIONS })
     .map(({ rank, key, name, hours, servers, movement }) => ({ rank, key, name, hours, servers, movement }));
   return {
     available: true,

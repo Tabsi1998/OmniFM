@@ -173,6 +173,8 @@ test("read from MongoDB: servers, listening hours, top stations of the catalogue
     session("a", "two", 2, "2026-12-10"),
     session("b", "custom-own", 9, "2026-12-10"),
     session("c", "two", 20, "2026-12-14"),
+    // More own streams with more listening than the catalogue's row limit (30) holds.
+    ...Array.from({ length: 35 }, (_, index) => session(`own-${index}`, `custom-${index}`, 10, "2026-12-11")),
   ]);
   await database.collection("runtime_health").insertOne({ _id: "latest", at: new Date(NOW).toISOString(), nodes: [{ status: "online", guildIds: ["a", "b", "c"] }] });
 

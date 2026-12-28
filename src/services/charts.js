@@ -54,13 +54,15 @@ async function weekRows(db, week) {
  * Listening time of people per station in a week, over every server. A
  * session counts with the part of it that falls into the week; its start and
  * end are read as dates whether they are stored as text or as dates. The
- * owner's usage report (#638) asks with `minServers` 1.
+ * owner's usage report (#638) asks with `minServers` 1 and `stationKeys`
+ * (the catalogue), so a server's own streams cannot fill the row limit.
  */
-export async function stationRows(db, week, { minServers = CHART_MIN_SERVERS } = {}) {
+export async function stationRows(db, week, { minServers = CHART_MIN_SERVERS, stationKeys = null } = {}) {
   const start = new Date(week.start);
   const end = new Date(week.end);
+  const stationKey = Array.isArray(stationKeys) ? { $type: "string", $in: stationKeys } : { $type: "string" };
   return db.collection("listening_sessions").aggregate([
-    { $match: { humanListeningMs: { $gt: 0 }, stationKey: { $type: "string" } } },
+    { $match: { humanListeningMs: { $gt: 0 }, stationKey } },
     {
       $set: {
         startsAt: { $convert: { input: "$startedAt", to: "date", onError: null, onNull: null } },
