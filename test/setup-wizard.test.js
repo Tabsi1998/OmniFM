@@ -75,6 +75,7 @@ test("the welcome is a public Components V2 message with the setup button", () =
   assert.match(body, /Danke für die Einladung/);
   assert.match(body, /① Sprachkanal wählen\n② Sender wählen\n③ Kanal fürs Now-Playing-Panel wählen/);
   assert.match(body, /Server verwalten/);
+  assert.match(body, /Wichtigste Befehle: `\/play` · `\/stop` · `\/setup` · `\/help`/);
   const ids = buttons(payload).map((button) => button.custom_id || button.url);
   assert.deepEqual(ids, [wizard.SETUP_COMPONENT_ID_OPEN, wizard.SETUP_COMPONENT_ID_HELP, "https://omnifm.xyz/?page=dashboard", "https://omnifm.xyz/start?lang=de", "https://discord.gg/x"]);
   assert.equal(buttons(payload)[3].label, "Anleitung");
@@ -324,6 +325,24 @@ test("the welcome goes to the system channel or a bot/team channel, never to #ge
   const system = channel("3", "willkommen", ChannelType.GuildText, 9, sendable);
   assert.equal(await runtime.resolveOnboardingChannel({ systemChannel: system, channels: { cache: new Map() } }), system);
   assert.equal(scoreOnboardingChannel({ name: "allgemein" }), 0);
+});
+
+test("without a database the welcome still comes on every invite, and a failed send stops nothing else (#637)", async () => {
+  const { runtime } = buildWorld();
+  const system = channel("3", "willkommen", ChannelType.GuildText, 9, () => perms());
+  let fail = true;
+  const sent = [];
+  system.send = async (payload) => { if (fail) throw new Error("Missing Access"); sent.push(payload); };
+  const joined = { id: GUILD_ID, name: "Club", systemChannel: system, channels: { cache: new Map() } };
+  runtime.resolveBotMember = async () => ({ id: "me" });
+  runtime.resolveGuildLanguage = () => "de";
+
+  await assert.rejects(runtime.sendGuildOnboardingMessage(joined), /Missing Access/);
+  fail = false;
+  await runtime.sendGuildOnboardingMessage(joined);
+  await runtime.sendGuildOnboardingMessage(joined);
+  assert.equal(sent.length, 2, "no database, no mark: the welcome comes as before");
+  assert.match(allText(sent[0]), /Wichtigste Befehle/);
 });
 
 test("the panel channel from the setup comes first for the now-playing panel", () => {

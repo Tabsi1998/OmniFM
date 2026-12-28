@@ -207,3 +207,14 @@ test("/api/health leaves the bot counts out when MongoDB does not answer in time
   assert.deepEqual(await readHealthBotCounts([], slow, { timeoutMs: 20 }), {});
   assert.equal(reads, 2);
 });
+
+test("the privacy notice names the backup periods the rotation deletes by (#525)", () => {
+  const defaults = pub.privacyNotice({}, {}).retention;
+  assert.deepEqual(
+    [defaults.backupDailyDays, defaults.backupWeeklyWeeks, defaults.backupMonthlyMonths, defaults.updateBackupMaxDays],
+    [14, 8, 6, 90],
+  );
+  const env = { OMNIFM_BACKUP_KEEP_DAILY: "7", OMNIFM_BACKUP_KEEP_WEEKLY: "4", OMNIFM_BACKUP_KEEP_MONTHLY: "3", OMNIFM_UPDATE_BACKUP_MAX_DAYS: "30" };
+  const set = pub.privacyNotice({}, env).retention;
+  assert.deepEqual([set.backupDailyDays, set.backupWeeklyWeeks, set.backupMonthlyMonths, set.updateBackupMaxDays], [7, 4, 3, 30]);
+});
