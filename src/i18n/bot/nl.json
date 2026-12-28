@@ -787,6 +787,7 @@
   "This stream is not sending readable track data right now.": "Deze stream stuurt nu geen leesbare nummergegevens.",
   "This view has expired. Open it again with the command.": "Deze weergave is verlopen. Open hem opnieuw met de opdracht.",
   "Three steps and your radio runs, no commands needed:": "Drie stappen en je radio draait, zonder opdrachten:",
+  "Main commands: {commands}": "Belangrijkste commando's: {commands}",
   "Time": "Tijd",
   "Time is invalid.": "De tijd is ongeldig.",
   "Time is missing.": "De tijd ontbreekt.",
